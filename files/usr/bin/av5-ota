@@ -1,0 +1,37 @@
+#!/bin/sh
+# AV5 OTA: check / upgrade from GitHub Release of selfcc/zwrt-av5-build.
+# Usage: av5-ota check | av5-ota upgrade
+# Manual confirmation happens in LuCI; this script never auto-runs.
+VERSION_URL="https://github.com/selfcc/zwrt-av5-build/releases/latest/download/version.json"
+TMP=/tmp/av5-ota
+mkdir -p "$TMP"
+
+fetch_json() {
+	curl -fsSL --max-time 30 -o "$TMP/version.json" "$VERSION_URL" || return 1
+}
+jget() { jsonfilter -i "$TMP/version.json" -e "@.$1" 2>/dev/null; }
+
+case "$1" in
+check)
+	fetch_json || { echo "ERROR fetch version.json failed"; exit 1; }
+	echo "current=$(cat /etc/av5-version 2>/dev/null || echo unknown)"
+	echo "latest=$(jget version)"
+	echo "notes=$(jget notes)"
+	echo "url=$(jget sysupgrade_url)"
+	;;
+upgrade)
+	fetch_json || { echo "ERROR fetch version.json failed"; exit 1; }
+	URL="$(jget sysupgrade_url)"; SHA="$(jget sysupgrade_sha256)"
+	[ -n "$URL" ] && [ -n "$SHA" ] || { echo "ERROR bad version.json"; exit 1; }
+	echo "downloading $URL"
+	curl -fSL --max-time 600 -o "$TMP/sysupgrade.bin" "$URL" || { echo "ERROR download failed"; exit 1; }
+	echo "$SHA  $TMP/sysupgrade.bin" | sha256sum -c - || { echo "ERROR sha256 mismatch, abort"; exit 1; }
+	# auto backup config before flashing (overlay, keep last 4)
+	mkdir -p /overlay/av5-backups
+	sysupgrade -b "/overlay/av5-backups/config-$(date +%Y%m%d%H%M%S).tar.gz" || true
+	ls -t /overlay/av5-backups/config-*.tar.gz 2>/dev/null | tail -n +5 | xargs -r rm -f
+	echo "sha256 ok, flashing (keep config)..."
+	exec sysupgrade "$TMP/sysupgrade.bin"
+	;;
+*) echo "usage: av5-ota check|upgrade"; exit 1 ;;
+esac
