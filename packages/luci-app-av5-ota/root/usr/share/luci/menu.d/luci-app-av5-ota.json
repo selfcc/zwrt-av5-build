@@ -1,0 +1,8 @@
+{
+	"admin/system/av5-ota": {
+		"title": "AV5 OTA 更新",
+		"order": 95,
+		"action": { "type": "view", "path": "av5/ota" },
+		"depends": { "acl": [ "luci-app-av5-ota" ] }
+	}
+}
