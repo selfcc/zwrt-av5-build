@@ -1,0 +1,17 @@
+{
+	"luci-app-av5-ota": {
+		"description": "AV5 OTA update page",
+		"read": {
+			"file": {
+				"/etc/av5-version": [ "read" ],
+				"/tmp/av5-optical.log": [ "read" ],
+				"/usr/bin/av5-ota": [ "exec" ]
+			},
+			"uci": [ "av5" ]
+		},
+		"write": {
+			"file": { "/usr/bin/av5-ota": [ "exec" ] },
+			"uci": [ "av5" ]
+		}
+	}
+}
