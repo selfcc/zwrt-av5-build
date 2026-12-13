@@ -1,0 +1,68 @@
+'use strict';
+'require view';
+'require fs';
+'require ui';
+
+return view.extend({
+	load: function () {
+		return Promise.all([
+			fs.read('/etc/av5-version').catch(function () { return 'unknown'; }),
+			fs.read('/tmp/av5-optical.log').catch(function () { return ''; })
+		]);
+	},
+	render: function (data) {
+		var cur = (data[0] || '').trim();
+		var lines = (data[1] || '').trim().split('\n').filter(Boolean).slice(-12);
+		var rows = lines.map(function (l) {
+			var p = l.split(' ');
+			return E('tr', {}, [
+				E('td', {}, new Date(parseInt(p[0]) * 1000).toLocaleString()),
+				E('td', {}, (p[1] || 'na') + ' °C'),
+				E('td', {}, (p[2] || 'na') + ' dBm')
+			]);
+		});
+		var out = E('pre', { 'style': 'white-space:pre-wrap' }, '');
+		function run(args, label) {
+			out.textContent = label + '...';
+			return fs.exec('/usr/bin/av5-ota', args).then(function (r) {
+				out.textContent = (r.stdout || '') + (r.stderr || '');
+			}).catch(function (e) { out.textContent = String(e); });
+		}
+		return E('div', {}, [
+			E('h2', {}, 'AV5 OTA 更新'),
+			E('p', {}, '当前版本：' + cur + '。检查更新连接 GitHub 仓库 selfcc/zwrt-av5-build 的 Release，升级前自动备份配置、校验 sha256、保留配置刷入。'),
+			E('div', { 'class': 'cbi-page-actions' }, [
+				E('button', {
+					'class': 'btn cbi-button-action',
+					'click': function () { run(['check'], '检查中'); }
+				}, '检查更新'),
+				' ',
+				E('button', {
+					'class': 'btn cbi-button-negative',
+					'click': function () {
+						ui.showModal('确认升级', [
+							E('p', {}, '将下载最新固件、校验 sha256、自动备份配置后保留配置刷入并重启。确定？'),
+							E('div', { 'class': 'right' }, [
+								E('button', { 'class': 'btn', 'click': ui.hideModal }, '取消'),
+								' ',
+								E('button', {
+									'class': 'btn cbi-button-negative',
+									'click': function () { ui.hideModal(); run(['upgrade'], '升级中，请勿断电'); }
+								}, '确定升级')
+							])
+						]);
+					}
+				}, '下载并升级')
+			]),
+			out,
+			E('h3', {}, '温度 / 光功率（内存采样，重启清零）'),
+			E('table', { 'class': 'table' }, [
+				E('tr', { 'class': 'tr table-titles' }, [
+					E('th', { 'class': 'th' }, '时间'),
+					E('th', { 'class': 'th' }, 'CPU 温度'),
+					E('th', { 'class': 'th' }, '光功率 RX')
+				])
+			].concat(rows))
+		]);
+	}
+});
