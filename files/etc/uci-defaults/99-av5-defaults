@@ -87,4 +87,12 @@ if [ ! -f "$MARKER" ]; then
 
 	touch "$MARKER"
 fi
+
+# PON auto-reregister watchdog (O3 stuck fix, 2026-12-14)
+chmod +x /usr/bin/pon-auto.sh 2>/dev/null
+grep -q pon-auto /etc/rc.local 2>/dev/null || sed -i 's|^exit 0|/usr/bin/pon-auto.sh \&\nexit 0|' /etc/rc.local
+# usteer kicking disabled by default (Rui: no connection limits)
+uci -q set usteer.@usteer[0].enabled='0' && uci -q commit usteer
+/etc/init.d/usteer disable 2>/dev/null; /etc/init.d/usteer stop 2>/dev/null
+
 exit 0
