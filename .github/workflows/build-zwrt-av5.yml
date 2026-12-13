@@ -1,41 +1,32 @@
 name: build-zwrt-av5
-
 on:
   push:
     branches: [main]
-    paths: ['.github/workflows/build-zwrt-av5.yml']
+    paths: ['.github/workflows/build-zwrt-av5.yml', 'seed.config', 'files/**', 'packages/**']
   workflow_dispatch:
-
 env:
   UPSTREAM: https://github.com/fxfall/ZWRT.git
   UPSTREAM_SHA: 272deb42d7e4c98a90f74d7a5976c7e136acebef
-
+  VERSION: v20261214.1
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
+    permissions:
+      contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: cfg
       - name: Free disk space
         run: |
-          df -h /
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
-            /usr/local/share/boost /usr/local/share/powershell \
-            /usr/share/swift /opt/hostedtoolcache/CodeQL || true
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /usr/local/share/powershell /usr/share/swift /opt/hostedtoolcache/CodeQL || true
           sudo docker image prune -af || true
           df -h /
-
       - name: Install build dependencies
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential \
-            bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk gettext gcc-multilib \
-            g++-multilib git gnutls-dev gperf haveged help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev \
-            libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev \
-            libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm lrzsz mkisofs msmtp nano \
-            ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply python3-docutils \
-            python3-pyelftools qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs \
-            upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
-
+          sudo apt-get install -y ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk gettext gcc-multilib g++-multilib git gnutls-dev gperf haveged help2man intltool lib32gcc-s1 libc6-dev-i386 libelf-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libpython3-dev libreadline-dev libssl-dev libtool libyaml-dev libz-dev lld llvm lrzsz mkisofs msmtp nano ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply python3-docutils python3-pyelftools qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
       - name: Clone ZWRT at pinned commit
         run: |
           mkdir zwrt && cd zwrt
@@ -44,53 +35,57 @@ jobs:
           git fetch -q --depth 1 origin "$UPSTREAM_SHA"
           git checkout -q FETCH_HEAD
           git rev-parse HEAD
-
-      - name: Feeds
+      - name: Feeds and extra packages
         working-directory: zwrt
         run: |
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-
-      - name: Configure G7615AV5
+          git clone --depth 1 https://github.com/asvow/luci-app-tailscale package/luci-app-tailscale || true
+          git clone --depth 1 https://github.com/EasyTier/luci-app-easytier package/luci-app-easytier || true
+          cp -r ../cfg/packages/* package/ 2>/dev/null || true
+          cp -r ../cfg/files files 2>/dev/null || true
+      - name: Configure from seed
         working-directory: zwrt
         run: |
-          cat > .config <<'EOF'
-          CONFIG_TARGET_zte=y
-          CONFIG_TARGET_zte_zx279133=y
-          CONFIG_TARGET_zte_zx279133_DEVICE_zte_g7615av5=y
-          CONFIG_TARGET_ROOTFS_INITRAMFS=y
-          CONFIG_CCACHE=y
-          CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
-          CONFIG_PACKAGE_luci-app-zte-iptv=y
-          CONFIG_PACKAGE_kmod-mtd-rw=y
-          CONFIG_PACKAGE_uboot-envtools=y
-          CONFIG_PACKAGE_nand-utils=y
-          CONFIG_PACKAGE_ubi-utils=y
-          EOF
+          cp ../cfg/seed.config .config
           make defconfig
-          grep -E 'DEVICE_zte_g7615av5|ROOTFS_INITRAMFS' .config
-
+          grep -E 'DEVICE_zte_g7615av5' .config
+          : > ../missing-packages.txt
+          while read -r line; do
+            case "$line" in CONFIG_PACKAGE_*=y)
+              pkg=$(echo "$line" | sed 's/CONFIG_PACKAGE_//;s/=y//')
+              grep -q "^CONFIG_PACKAGE_${pkg}=y" .config || echo "$pkg" >> ../missing-packages.txt;;
+            esac
+          done < ../cfg/seed.config
+          echo '--- missing packages ---'; cat ../missing-packages.txt
       - name: Download sources
         working-directory: zwrt
         run: make download -j8
-
       - name: Build
         working-directory: zwrt
-        run: |
-          make -j$(nproc) || make -j1 V=s
-
-      - name: Collect artifacts
-        if: always()
+        run: make -j$(nproc) || make -j1 V=s
+      - name: Collect artifacts and version.json
         run: |
           mkdir -p out
           cp -v zwrt/bin/targets/zte/zx279133/*.bin zwrt/bin/targets/zte/zx279133/*.itb out/ 2>/dev/null || true
-          cp -v zwrt/.config out/build.config 2>/dev/null || true
-          cd out && sha256sum * > sha256sums.txt; ls -la; cat sha256sums.txt
-
+          cp -v zwrt/.config out/build.config || true
+          cp -v cfg/seed.config out/seed.config || true
+          cp -v missing-packages.txt out/ || true
+          cd out && sha256sum *.bin *.itb > sha256sums.txt 2>/dev/null; cat sha256sums.txt; ls -la
+          SYS=$(ls *sysupgrade*.bin | head -1)
+          SHA=$(sha256sum "$SYS" | cut -d' ' -f1)
+          cat > version.json <<EOF
+          {"version":"$VERSION","sysupgrade":"$SYS","sha256":"$SHA","upstream":"$UPSTREAM_SHA","url":"https://github.com/selfcc/zwrt-av5-build/releases/download/$VERSION/$SYS"}
+          EOF
+          cat version.json
       - name: Upload artifacts
-        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: zwrt-g7615av5-${{ env.UPSTREAM_SHA }}
+          name: zwrt-g7615av5-${{ env.VERSION }}
           path: out/
-          if-no-files-found: warn
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd out
+          gh release create "$VERSION" * --repo selfcc/zwrt-av5-build --title "$VERSION" --notes "ZWRT G7615AV5 $VERSION upstream $UPSTREAM_SHA" || gh release upload "$VERSION" * --repo selfcc/zwrt-av5-build --clobber
