@@ -1,0 +1,90 @@
+#!/bin/sh
+# AV5 baked-in defaults. Mechanism only - no accounts/passwords/LOID.
+# Marker in overlay: fresh flash / factory reset -> apply defaults;
+# sysupgrade keeping config -> marker survives, user settings preserved.
+MARKER=/etc/av5-defaults-applied
+
+# --- mechanism fixes: apply every time (idempotent) ---
+# dropbear listen on all interfaces (not LAN only) so tailnet SSH works
+uci -q delete dropbear.@dropbear[0].Interface
+uci -q set dropbear.@dropbear[0].enable='1'
+uci -q commit dropbear
+
+# tailscale firewall zone + forwarding (idempotent)
+if ! uci -q show firewall | grep -q "name='tailscale'"; then
+	uci add firewall zone >/dev/null
+	uci set firewall.@zone[-1].name='tailscale'
+	uci set firewall.@zone[-1].input='ACCEPT'
+	uci set firewall.@zone[-1].output='ACCEPT'
+	uci set firewall.@zone[-1].forward='ACCEPT'
+	uci set firewall.@zone[-1].masq='1'
+	uci set firewall.@zone[-1].device='tailscale0'
+	uci add firewall forwarding >/dev/null
+	uci set firewall.@forwarding[-1].src='lan'
+	uci set firewall.@forwarding[-1].dest='tailscale'
+	uci add firewall forwarding >/dev/null
+	uci set firewall.@forwarding[-1].src='tailscale'
+	uci set firewall.@forwarding[-1].dest='lan'
+	uci commit firewall
+fi
+[ -x /etc/init.d/tailscale ] && /etc/init.d/tailscale enable
+
+# back-to-top floating button: inject into theme headers (idempotent)
+for h in /usr/lib/lua/luci/view/themes/*/header.htm \
+	/usr/share/ucode/luci/template/themes/*/header.ut; do
+	[ -f "$h" ] || continue
+	grep -q 'av5-top.js' "$h" 2>/dev/null && continue
+	sed -i 's|</body>|<script src="/luci-static/av5-top.js"></script></body>|' "$h" 2>/dev/null || true
+done
+
+# LuCI poll refresh -> 1s where the pattern is known (best effort)
+LUCIJS=/www/luci-static/resources/luci.js
+if [ -f "$LUCIJS" ]; then
+	sed -i 's/interval ? interval \* 1000 : 5000/interval ? interval * 1000 : 1000/' "$LUCIJS" 2>/dev/null || true
+fi
+
+# cron: optical sampling (RAM), weekly auto-backup check, log trim
+touch /etc/crontabs/root
+grep -q 'av5-optical-sample' /etc/crontabs/root || \
+	echo '*/5 * * * * /usr/bin/av5-optical-sample' >> /etc/crontabs/root
+grep -q 'av5-autobackup' /etc/crontabs/root || \
+	echo '30 4 * * 0 /usr/bin/av5-autobackup' >> /etc/crontabs/root
+grep -q 'av5-system.log' /etc/crontabs/root || \
+	echo '0 5 * * 0 [ -f /overlay/av5-system.log ] && tail -n 2000 /overlay/av5-system.log > /tmp/.av5log && mv /tmp/.av5log /overlay/av5-system.log' >> /etc/crontabs/root
+
+# --- first-boot defaults only (marker gated) ---
+if [ ! -f "$MARKER" ]; then
+	# LAN DHCP on (v4+v6+RA)
+	uci -q set dhcp.lan.dhcpv4='server'
+	uci -q set dhcp.lan.dhcpv6='server'
+	uci -q set dhcp.lan.ra='server'
+	uci -q commit dhcp
+
+	# Argon theme default (responsive desktop+mobile)
+	uci -q set luci.main.mediaurlbase='/luci-static/argon'
+	uci -q commit luci
+
+	# timezone
+	uci -q set system.@system[0].zonename='Asia/Shanghai'
+	uci -q set system.@system[0].timezone='CST-8'
+	# persistent log on overlay (weekly trim via cron above)
+	uci -q set system.@system[0].log_file='/overlay/av5-system.log'
+	uci -q set system.@system[0].log_size='256'
+	uci -q commit system
+
+	# usteer on
+	if uci -q get usteer.@usteer[0] >/dev/null; then
+		uci -q set usteer.@usteer[0].enabled='1'
+		uci -q commit usteer
+	fi
+
+	# optional services default OFF (switches in LuCI)
+	for s in adblock miniupnpd https-dns-proxy zerotier easytier mwan3 ksmbd; do
+		[ -x "/etc/init.d/$s" ] && "/etc/init.d/$s" disable 2>/dev/null
+	done
+	uci -q set upnpd.config.enabled='0' && uci -q commit upnpd
+	uci -q set adblock.global.adb_enabled='0' && uci -q commit adblock
+
+	touch "$MARKER"
+fi
+exit 0
