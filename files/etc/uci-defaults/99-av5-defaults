@@ -74,7 +74,7 @@ if [ ! -f "$MARKER" ]; then
 
 	# usteer on
 	if uci -q get usteer.@usteer[0] >/dev/null; then
-		uci -q set usteer.@usteer[0].enabled='1'
+		uci -q set usteer.@usteer[0].enabled='0'
 		uci -q commit usteer
 	fi
 
