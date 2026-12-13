@@ -1,0 +1,5 @@
+config autobackup 'autobackup'
+	option enabled '0'
+
+config ota 'ota'
+	option repo 'selfcc/zwrt-av5-build'
