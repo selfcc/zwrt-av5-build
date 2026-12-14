@@ -16,9 +16,9 @@ done
 # --- power estimate (model, not measured; calibrate via Mijia plug) ---
 # P = base + cpu_coeff*load1 + wifi_coeff*(txpower_sum/54) + pon + usb
 # defaults from same-family measurements: standby ~5W, full ~10-15W
-base=$(uci -q get av5.power.base || echo 5.0)
+base=$(uci -q get av5.power.base || echo 4.0)
 cpu_c=$(uci -q get av5.power.cpu_coeff || echo 2.0)
-wifi_c=$(uci -q get av5.power.wifi_coeff || echo 2.5)
+wifi_c=$(uci -q get av5.power.wifi_coeff || echo 1.5)
 pon_w=$(uci -q get av5.power.pon || echo 1.0)
 usb_w=$(uci -q get av5.power.usb || echo 0.5)
 load=$(cut -d' ' -f1 /proc/loadavg)
