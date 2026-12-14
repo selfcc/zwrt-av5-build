@@ -2,17 +2,19 @@
 'require view';
 'require fs';
 'require ui';
+'require uci';
 
 return view.extend({
 	load: function () {
 		return Promise.all([
+			uci.load('av5'),
 			fs.read('/etc/av5-version').catch(function () { return 'unknown'; }),
 			fs.read('/tmp/av5-optical.log').catch(function () { return ''; })
 		]);
 	},
 	render: function (data) {
-		var cur = (data[0] || '').trim();
-		var lines = (data[1] || '').trim().split('\n').filter(Boolean).slice(-12);
+		var cur = (data[1] || '').trim();
+		var lines = (data[2] || '').trim().split('\n').filter(Boolean).slice(-12);
 		var rows = lines.map(function (l) {
 			var p = l.split(' ');
 			return E('tr', {}, [
@@ -22,6 +24,15 @@ return view.extend({
 			]);
 		});
 		var out = E('pre', { 'style': 'white-space:pre-wrap' }, '');
+		var backupOn = uci.get('av5', 'autobackup', 'enabled') === '1';
+		var backupBox = E('input', { 'type': 'checkbox' });
+		backupBox.checked = backupOn;
+		backupBox.addEventListener('change', function () {
+			uci.set('av5', 'autobackup', 'enabled', backupBox.checked ? '1' : '0');
+			uci.save().then(function () { return uci.apply(); }).then(function () {
+				out.textContent = '自动备份已' + (backupBox.checked ? '开启（每周日 04:30，保留最近 4 份）' : '关闭');
+			});
+		});
 		function run(args, label) {
 			out.textContent = label + '...';
 			return fs.exec('/usr/bin/av5-ota', args).then(function (r) {
@@ -55,6 +66,8 @@ return view.extend({
 				}, '下载并升级')
 			]),
 			out,
+			E('h3', {}, '配置自动备份'),
+			E('p', {}, [backupBox, ' 每周自动备份配置到 /overlay/av5-backups（保留最近 4 份）']),
 			E('h3', {}, '温度 / 光功率（内存采样，重启清零）'),
 			E('table', { 'class': 'table' }, [
 				E('tr', { 'class': 'tr table-titles' }, [

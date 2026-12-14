@@ -173,6 +173,17 @@ if ! uci -q get network.guest >/dev/null; then
 	uci commit wireless
 fi
 
+# PON LED netdev trigger (lan1-4 already shipped; net/wlan devs are dynamic)
+if ! uci -q get system.led_pon >/dev/null; then
+	uci set system.led_pon=led
+	uci set system.led_pon.name=PON
+	uci set system.led_pon.sysfs='green:pon'
+	uci set system.led_pon.trigger=netdev
+	uci set system.led_pon.dev=pon
+	uci set system.led_pon.mode='link tx rx'
+	uci commit system
+fi
+
 # WireGuard template interface (disabled; key generated on-device only)
 if ! uci -q get network.wg0 >/dev/null; then
 	uci set network.wg0=interface
