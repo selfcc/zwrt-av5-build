@@ -43,6 +43,14 @@ jobs:
             python3-pyelftools qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs \
             upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd jq
 
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.ccache
+            zwrt/dl
+          key: zwrt-${{ env.UPSTREAM_SHA }}-${{ hashFiles('seed.config') }}
+          restore-keys: zwrt-${{ env.UPSTREAM_SHA }}-
+
       - name: Clone ZWRT at pinned commit
         run: |
           mkdir zwrt && cd zwrt

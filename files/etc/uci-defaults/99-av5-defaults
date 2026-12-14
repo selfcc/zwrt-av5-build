@@ -210,7 +210,8 @@ for radio in radio0 radio1; do
 		uci set "wireless.guest_$radio.mode=ap"
 		uci set "wireless.guest_$radio.network=guest"
 		uci set "wireless.guest_$radio.ssid=av5-guest"
-		uci set "wireless.guest_$radio.encryption=none"
+		uci set "wireless.guest_$radio.encryption=sae-mixed"
+		uci set "wireless.guest_$radio.key=av5guest"
 		uci set "wireless.guest_$radio.isolate=1"
 		uci set "wireless.guest_$radio.disabled=1"
 	elif [ "$(uci -q get "wireless.guest_$radio.disabled")" = "1" ] && \
