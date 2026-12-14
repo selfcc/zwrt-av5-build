@@ -252,6 +252,17 @@ if [ ! -f "$MARKER" ]; then
 	touch "$MARKER"
 fi
 
+# power estimate model defaults (calibratable, Mijia plug interface reserved)
+uci -q get av5.power >/dev/null || {
+	uci -q set av5.power=power
+	uci -q set av5.power.base='5.0'
+	uci -q set av5.power.cpu_coeff='2.0'
+	uci -q set av5.power.wifi_coeff='2.5'
+	uci -q set av5.power.pon='1.0'
+	uci -q set av5.power.usb='0.5'
+	uci -q commit av5
+}
+
 # config version + migration (idempotent; bump on schema changes)
 CV=$(uci -q get av5.config.version || echo 0)
 if [ "$CV" -lt 3 ] 2>/dev/null; then

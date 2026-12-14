@@ -13,3 +13,18 @@ for s in tailscale pon-auto av5-fixups dropbear uhttpd dnsmasq; do
 	/etc/init.d/$s enabled 2>/dev/null && e=enabled || e=disabled
 	echo "service $s: $e"
 done
+# --- power estimate (model, not measured; calibrate via Mijia plug) ---
+# P = base + cpu_coeff*load1 + wifi_coeff*(txpower_sum/54) + pon + usb
+# defaults from same-family measurements: standby ~5W, full ~10-15W
+base=$(uci -q get av5.power.base || echo 5.0)
+cpu_c=$(uci -q get av5.power.cpu_coeff || echo 2.0)
+wifi_c=$(uci -q get av5.power.wifi_coeff || echo 2.5)
+pon_w=$(uci -q get av5.power.pon || echo 1.0)
+usb_w=$(uci -q get av5.power.usb || echo 0.5)
+load=$(cut -d' ' -f1 /proc/loadavg)
+tx0=$(iwinfo phy0-ap0 txpowerlist 2>/dev/null | awk '/^\*/{print $2}')
+tx1=$(iwinfo phy1-ap0 txpowerlist 2>/dev/null | awk '/^\*/{print $2}')
+usb_n=0; for d in /sys/bus/usb/devices/[0-9]-[0-9]*; do [ -f "$d/bDeviceClass" ] && [ "$(cat $d/bDeviceClass)" != "09" ] && usb_n=$((usb_n+1)); done
+awk -v b="$base" -v c="$cpu_c" -v w="$wifi_c" -v p="$pon_w" -v u="$usb_w" \
+	-v l="$load" -v t0="${tx0:-26}" -v t1="${tx1:-28}" -v un="$usb_n" \
+	'BEGIN{printf "power-estimate: %.1fW (estimate only; base=%s cpu_coeff=%s wifi_coeff=%s pon=%s usb=%s, load=%s tx=%s+%sdBm usb_dev=%s; calibrate via av5.power.* UCI, Mijia plug interface reserved)\n", b + c*l + w*(t0+t1)/54 + p + u*un, b, c, w, p, u, l, t0, t1, un}'
