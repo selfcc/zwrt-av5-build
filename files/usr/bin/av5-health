@@ -27,4 +27,4 @@ tx1=$(iwinfo phy1-ap0 txpowerlist 2>/dev/null | awk '/^\*/{print $2}')
 usb_n=0; for d in /sys/bus/usb/devices/[0-9]-[0-9]*; do [ -f "$d/bDeviceClass" ] && [ "$(cat $d/bDeviceClass)" != "09" ] && usb_n=$((usb_n+1)); done
 awk -v b="$base" -v c="$cpu_c" -v w="$wifi_c" -v p="$pon_w" -v u="$usb_w" \
 	-v l="$load" -v t0="${tx0:-26}" -v t1="${tx1:-28}" -v un="$usb_n" \
-	'BEGIN{printf "power-estimate: %.1fW (estimate only; base=%s cpu_coeff=%s wifi_coeff=%s pon=%s usb=%s, load=%s tx=%s+%sdBm usb_dev=%s; calibrate via av5.power.* UCI, Mijia plug interface reserved)\n", b + c*l + w*(t0+t1)/54 + p + u*un, b, c, w, p, u, l, t0, t1, un}'
+	'BEGIN{printf "power-estimate: %.1fW (estimate only, +/-25%; base=%s cpu_coeff=%s wifi_coeff=%s pon=%s usb=%s, load=%s tx=%s+%sdBm usb_dev=%s; calibrate via av5.power.* UCI, Mijia plug interface reserved)\n", b + c*l + w*(t0+t1)/54 + p + u*un, b, c, w, p, u, l, t0, t1, un}'
