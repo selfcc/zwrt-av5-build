@@ -49,10 +49,6 @@ grep -q 'av5-autobackup' /etc/crontabs/root || \
 grep -q 'av5-system.log' /etc/crontabs/root || \
 	echo '0 5 * * 0 [ -f /overlay/av5-system.log ] && tail -n 2000 /overlay/av5-system.log > /tmp/.av5log && mv /tmp/.av5log /overlay/av5-system.log' >> /etc/crontabs/root
 
-# PON mode: this line is GPON; rom default xgpon fails registration.
-# serial/loid are user data, never written here.
-uci -q set pon.main.mode='gpon' && uci -q commit pon
-
 # --- default-off policy (every run: first boot + each sysupgrade) ---
 # nlbwmon traffic monitor stays ON per Rui's list; cpufreq stays ON
 # (system frequency scaling base service).
@@ -211,6 +207,11 @@ uci -q set usteer.@usteer[0].enabled='0' && uci -q commit usteer
 
 # --- first-boot defaults only (marker gated) ---
 if [ ! -f "$MARKER" ]; then
+	# PON mode default GPON on factory reset (rom default xgpon fails on
+	# this GPON line); pon-auto polls xgpon/epon if GPON cannot reach O5
+	# and locks the working mode. serial/loid never written here.
+	uci -q set pon.main.mode='gpon' && uci -q commit pon
+
 	# LAN DHCP on (v4+v6+RA)
 	uci -q set dhcp.lan.dhcpv4='server'
 	uci -q set dhcp.lan.dhcpv6='server'
