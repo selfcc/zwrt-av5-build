@@ -20,7 +20,7 @@ usteer、右下角半透明回顶部按钮。
 流量监控、定时重启/WiFi、LED（系统页）、DDNS、UPnP、WoL、访客 WiFi
 （无线页添加）、去广告、日志持久化、温度/光功率状态与曲线（内存采样）、
 OTA、多拨 mwan3、SQM、加密 DNS、IPv6 防火墙、设备限速、USB SMB、
-4G 备份 WAN、网速测试、自动备份、EasyTier、ZeroTier、WireGuard。
+4G 备份 WAN、网速测试、自动备份、WireGuard。
 
 不精简：主题/语言包/FTTR/VoIP/调试工具全保留。
 

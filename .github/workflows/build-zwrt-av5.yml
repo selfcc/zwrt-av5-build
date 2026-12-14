@@ -13,7 +13,7 @@ permissions:
 env:
   UPSTREAM: https://github.com/fxfall/ZWRT.git
   UPSTREAM_SHA: 272deb42d7e4c98a90f74d7a5976c7e136acebef
-  VERSION: v20261214.5
+  VERSION: v20261215.1
 
 jobs:
   build:
@@ -52,26 +52,10 @@ jobs:
           git checkout -q FETCH_HEAD
           git rev-parse HEAD
 
-      - name: Extra LuCI packages (pinned, fail on error)
-        env:
-          EASYTIER_LUCI_SHA: 9c51d3f8d2bfcefd039f2ff2354c6a7674293a06
-          EASYTIER_VERSION: v2.6.4
-          EASYTIER_ZIP_SHA256: f533ec25a7ea714e09f645615012200278058525795cc3bb690ff011aec1a70f
+      - name: Extra LuCI packages
         run: |
-          cd zwrt/package
-          git clone -q https://github.com/EasyTier/luci-app-easytier.git luci-app-easytier
-          git -C luci-app-easytier checkout -q "$EASYTIER_LUCI_SHA"
-          # upstream ships init.d/easytier non-executable; fix mode
-          find luci-app-easytier -path "*/etc/init.d/*" -type f -exec chmod +x {} +
-          echo "luci-app-easytier $EASYTIER_LUCI_SHA" >> ../../extra-packages.txt
-          cp -rv ../../packages/* .
-          # EasyTier: entry only. Core+cli (no web) downloaded on demand by
-          # av5-easytier-download with pinned sha256; drop webconsole entry.
-          sed -i '/webconsole/d' luci-app-easytier/luci-app-easytier/luasrc/controller/easytier.lua
-          rm -f luci-app-easytier/luci-app-easytier/luasrc/view/easytier/easytier_web.htm
-          cd ../..
-          echo "easytier core: on-demand download (not baked)" >> extra-packages.txt
-          echo "zerotier core+luci: on-demand apk download (not baked)" >> extra-packages.txt
+          cp -rv packages/* zwrt/package/
+          echo "luci-app-av5-ota (in-tree)" > extra-packages.txt
           cat extra-packages.txt
 
       - name: Feeds
@@ -97,11 +81,17 @@ jobs:
           if [ -s missing-packages.txt ]; then
             echo "ERROR: seed packages dropped by defconfig (see above)"; exit 1
           fi
-          # entry-only invariant: no ET/ZT core baked into the image
-          grep -q '^CONFIG_PACKAGE_zerotier=y' zwrt/.config && { echo "ERROR zerotier baked"; exit 1; } || true
-          grep -q '^CONFIG_PACKAGE_luci-app-zerotier=y' zwrt/.config && { echo "ERROR luci-app-zerotier baked"; exit 1; } || true
-          test ! -e zwrt/files/usr/bin/easytier-core || { echo "ERROR easytier-core baked"; exit 1; }
-          test ! -e zwrt/files/usr/bin/zerotier-one || { echo "ERROR zerotier-one baked"; exit 1; }
+          # ET/ZT fully removed invariant: no package, helper, page or menu
+          for pkg in zerotier luci-app-zerotier easytier luci-app-easytier; do
+            grep -q "^CONFIG_PACKAGE_$pkg=y" zwrt/.config && { echo "ERROR $pkg baked"; exit 1; } || true
+          done
+          if grep -rqiE 'easytier|zerotier' zwrt/files packages seed.config \
+               --exclude=99-av5-defaults; then
+            echo "ERROR ET/ZT residue outside one-time migration"; exit 1
+          fi
+          # WOE off invariant (upstream fxfall/ZWRT#224), wifi_d15_en untouched
+          grep -qx 'mt7915e zte_woe_en=0' zwrt/files/etc/modules.d/mt7915e || { echo "ERROR WOE-off line missing"; exit 1; }
+          grep -rq 'wifi_d15_en=0' zwrt/files && { echo "ERROR wifi_d15_en must be kept"; exit 1; } || true
           grep -rqi 'alone' zwrt/files packages seed.config && { echo "ERROR personal SSID in seed"; exit 1; } || true
 
       - name: Download sources

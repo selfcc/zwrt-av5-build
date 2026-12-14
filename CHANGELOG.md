@@ -1,5 +1,28 @@
 # Changelog
 
+## v20261215.1 (2026-12-15) - WOE off, ET/ZT removed, log 7d, rc.d dedupe
+- WOE off: files/etc/modules.d/mt7915e = `mt7915e zte_woe_en=0`
+  (upstream fxfall/ZWRT#224 mt76 tx-complete use-after-free on mass
+  re-association); wifi_d15_en deliberately kept; uci-defaults rewrites
+  the overlay copy so retained config cannot shadow it. Re-enable only
+  after upstream fix is proven on this unit (mass re-association test)
+- EasyTier/ZeroTier fully removed: seed drops luci-app-easytier,
+  workflow no longer clones it, download pages/menu/acl/helpers deleted,
+  av5-netfix no longer recreates the zerotier zone/fw4 placeholders;
+  one-time migration (config v5) clears overlay residue (configs, init,
+  rc.d links, downloaded cores, LuCI residue, firewall zone/forwardings/
+  includes) on retained-config sysupgrade
+- online hosts: per-host "restore default" button clears the remark and
+  the synced DHCP name (static lease sections keep everything but name)
+- guest WiFi distinction: orange card + tag on the guest page; stock
+  wireless page guest rows get orange background + tag via av5-top.js
+- log retention: last 7 days (av5-log-rotate daily, in-place filter of
+  av5-system.log + .old, seamless append); log_size 256 -> 4096KB so
+  size rotation does not drop the week first; legacy tail-trim cron gone
+- rc.d double links cleaned (S30+S80 tailscale, S30+S98 sysntpd):
+  av5-rcd-dedupe keeps the START-matching link, runs in uci-defaults
+  and every boot via av5-fixups
+
 ## v20261214.5 (2026-12-14) - next batch: 23 items + Tailscale page
 - WiFi factory SSIDs av5-2.4g/av5-5g/av5-guest only when unconfigured;
   retained config never overwritten; stale setup pending self-clears

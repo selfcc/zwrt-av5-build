@@ -1,4 +1,4 @@
-// AV5: back-to-top button + mobile sticky header (all themes).
+// AV5: back-to-top, mobile sticky header, guest WiFi row marking.
 // Argon scrolls an inner container, not window: listen in capture phase
 // for scroll on any element and scroll every scroller back to top.
 (function () {
@@ -16,6 +16,10 @@
 		'input[type=submit]:disabled{opacity:.45;cursor:not-allowed;pointer-events:none}' +
 		'.av5-iphone input,.av5-iphone select,.av5-iphone textarea{font-size:14px}' +
 		'@media (max-width:900px){header.bg-primary{position:sticky;top:0;z-index:1000}}' +
+		'.av5-guest-row{background:#fff7e6!important;' +
+		'border-left:6px solid #f59e0b!important}' +
+		'.av5-guest-tag{background:#f59e0b;color:#fff;border-radius:6px;' +
+		'padding:2px 8px;font-size:12px;margin-left:8px;white-space:nowrap}' +
 		'#av5-top{position:fixed;right:18px;bottom:24px;z-index:9999;width:44px;height:44px;' +
 		'border-radius:50%;border:none;cursor:pointer;background:rgba(0,0,0,.35);color:#fff;' +
 		'font-size:20px;line-height:44px;backdrop-filter:blur(4px);opacity:0;' +
@@ -43,4 +47,40 @@
 		b.style.pointerEvents = show ? 'auto' : 'none';
 	}
 	window.addEventListener('scroll', onScroll, { passive: true, capture: true });
+
+	// Guest WiFi distinction on the stock wireless page: the four
+	// entries (main 2.4/5G + guest 2.4/5G) look alike; guest rows get
+	// an orange background + tag. Guest rows are identified by the
+	// guest SSID / guest network name; the associated-stations table
+	// is excluded. Re-scan on DOM changes (LuCI polls and re-renders).
+	if (/\/network\/wireless/.test(window.location.pathname)) {
+		var markGuest = function () {
+			document.querySelectorAll('.tr, tr').forEach(function (row) {
+				if (row.closest && row.closest('#wifi_assoclist_table'))
+					return;
+				var text = row.textContent || '';
+				if (!/av5-guest|guest_radio|\bguest\b/.test(text))
+					return;
+				if (!/GHz|SSID|Master|AP/.test(text))
+					return;
+				row.classList.add('av5-guest-row');
+				if (!row.querySelector('.av5-guest-tag')) {
+					var tag = document.createElement('span');
+					tag.className = 'av5-guest-tag';
+					tag.textContent = '访客 WiFi';
+					var cell = row.querySelector('.td, td') || row;
+					cell.appendChild(tag);
+				}
+			});
+		};
+		markGuest();
+		var pending = null;
+		new MutationObserver(function () {
+			if (pending) return;
+			pending = window.setTimeout(function () {
+				pending = null;
+				markGuest();
+			}, 300);
+		}).observe(document.body, { childList: true, subtree: true });
+	}
 })();

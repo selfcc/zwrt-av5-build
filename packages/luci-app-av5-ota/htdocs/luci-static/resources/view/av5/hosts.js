@@ -73,9 +73,49 @@ return view.extend({
 					editor.style.display = show ? 'inline' : 'none';
 					if (show) input.focus();
 				} }, '备注');
+			// restore default: clear remark + synced dhcp name. A dhcp host
+			// section holding only mac+name is ours, delete it; a static
+			// lease (ip etc.) keeps its section, only the name is unset.
+			function clearRemark(done) {
+				if (remarks[mac])
+					uci.remove('av5', remarks[mac]['.name']);
+				uci.sections('dhcp', 'host').forEach(function (sec) {
+					if ((sec.mac || '').toLowerCase() !== mac) return;
+					var keys = Object.keys(sec).filter(function (k) {
+						return k.charAt(0) !== '.';
+					});
+					if (keys.every(function (k) {
+						return k === 'mac' || k === 'name';
+					}))
+						uci.remove('dhcp', sec['.name']);
+					else
+						uci.unset('dhcp', sec['.name'], 'name');
+				});
+				input.value = '';
+				uci.save().then(function () { return uci.apply(); })
+					.then(done)
+					.catch(function (e) { out.textContent = String(e); });
+			}
+			var restoreBtn = E('button', { 'class': 'btn',
+				'style': 'padding:2px 10px;font-size:12px',
+				'disabled': remark ? null : 'disabled',
+				'click': function () {
+					clearRemark(function () {
+						out.textContent = '已恢复默认：' + mac + ' 备注已清空';
+						window.setTimeout(function () {
+							window.location.reload();
+						}, 800);
+					});
+				} }, '恢复默认');
 			var save = E('button', { 'class': 'btn', 'style': 'padding:2px 10px;font-size:12px',
 				'click': function () {
 					var name = input.value.trim();
+					if (!name) {
+						clearRemark(function () {
+							out.textContent = '已清空备注：' + mac;
+						});
+						return;
+					}
 					var sec = remarks[mac] ? remarks[mac]['.name']
 						: 'host_' + mac.replace(/:/g, '');
 					uci.set('av5', sec, 'host');
@@ -108,7 +148,7 @@ return view.extend({
 					ipv6 ? E('div', { 'style': 'opacity:.65;word-break:break-all' },
 						'IPv6：' + ipv6.split(',').join(' ')) : ''
 				]),
-				E('div', {}, [remarkBtn, ' ', editor, save])
+				E('div', {}, [remarkBtn, ' ', editor, save, ' ', restoreBtn])
 			]);
 		});
 		return E('div', {}, [

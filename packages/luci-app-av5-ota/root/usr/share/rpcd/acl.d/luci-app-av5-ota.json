@@ -1,1 +1,90 @@
-{"luci-app-av5-ota": {"description": "AV5 OTA, Tailscale, hosts, guest, health pages", "read": {"file": {"/etc/av5-version": ["read"], "/tmp/av5-optical.log": ["read"], "/overlay/av5-health-history.log": ["read"], "/usr/bin/av5-ota": ["exec"], "/usr/sbin/tailscale": ["exec"], "/usr/bin/easytier-core": ["exec"], "/usr/bin/av5-health": ["exec"], "/usr/bin/av5-hosts": ["exec"], "/usr/bin/av5-guest-qr": ["exec"], "/usr/bin/av5-backup": ["exec"], "/tmp/av5-ts-up.log": ["read"], "/usr/bin/zerotier-one": ["exec"], "/usr/bin/wg": ["exec"]}, "uci": ["av5", "easytier", "pon", "network", "wireless", "dhcp"]}, "write": {"file": {"/etc/init.d/tailscale": ["exec"], "/usr/bin/av5-ota": ["exec"], "/etc/init.d/easytier": ["exec"], "/etc/init.d/client-limits": ["exec"], "/etc/init.d/radius": ["exec"], "/etc/init.d/wsdd2": ["exec"], "/etc/init.d/nlbwmon": ["exec"], "/etc/init.d/pon-auto": ["exec"], "/usr/sbin/tailscale": ["exec"], "/usr/bin/av5-ts-up": ["exec"], "/usr/bin/av5-easytier-download": ["exec"], "/usr/bin/av5-zerotier-download": ["exec"], "/usr/bin/av5-backup": ["exec"], "/etc/init.d/zerotier": ["exec"]}, "uci": ["av5", "easytier", "pon", "network", "wireless", "dhcp"]}}}
+{
+	"luci-app-av5-ota": {
+		"description": "AV5 OTA, Tailscale, hosts, guest, health pages",
+		"read": {
+			"file": {
+				"/etc/av5-version": [
+					"read"
+				],
+				"/tmp/av5-optical.log": [
+					"read"
+				],
+				"/overlay/av5-health-history.log": [
+					"read"
+				],
+				"/usr/bin/av5-ota": [
+					"exec"
+				],
+				"/usr/sbin/tailscale": [
+					"exec"
+				],
+				"/usr/bin/av5-health": [
+					"exec"
+				],
+				"/usr/bin/av5-hosts": [
+					"exec"
+				],
+				"/usr/bin/av5-guest-qr": [
+					"exec"
+				],
+				"/usr/bin/av5-backup": [
+					"exec"
+				],
+				"/tmp/av5-ts-up.log": [
+					"read"
+				],
+				"/usr/bin/wg": [
+					"exec"
+				]
+			},
+			"uci": [
+				"av5",
+				"pon",
+				"network",
+				"wireless",
+				"dhcp"
+			]
+		},
+		"write": {
+			"file": {
+				"/etc/init.d/tailscale": [
+					"exec"
+				],
+				"/usr/bin/av5-ota": [
+					"exec"
+				],
+				"/etc/init.d/client-limits": [
+					"exec"
+				],
+				"/etc/init.d/radius": [
+					"exec"
+				],
+				"/etc/init.d/wsdd2": [
+					"exec"
+				],
+				"/etc/init.d/nlbwmon": [
+					"exec"
+				],
+				"/etc/init.d/pon-auto": [
+					"exec"
+				],
+				"/usr/sbin/tailscale": [
+					"exec"
+				],
+				"/usr/bin/av5-ts-up": [
+					"exec"
+				],
+				"/usr/bin/av5-backup": [
+					"exec"
+				]
+			},
+			"uci": [
+				"av5",
+				"pon",
+				"network",
+				"wireless",
+				"dhcp"
+			]
+		}
+	}
+}

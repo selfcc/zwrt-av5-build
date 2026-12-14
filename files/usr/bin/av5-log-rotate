@@ -1,0 +1,57 @@
+#!/bin/sh
+# Keep only the last 7 days of the persistent system log.
+# logread -F rotates /overlay/av5-system.log to .old at log_size KB;
+# this daily job merges .old + current, drops lines older than 7 days
+# (by their own timestamp), and rewrites both files in place (same
+# inode via cat >, so the running logread keeps appending seamlessly).
+# Lines without a parseable timestamp are kept (never lose evidence).
+# Usage: av5-log-rotate [logfile] [days]
+LOG=${1:-/overlay/av5-system.log}
+DAYS=${2:-7}
+[ -f "$LOG" ] || exit 0
+now=$(date +%s)
+cutoff=$((now - DAYS * 86400))
+tmp=$(mktemp /tmp/av5-log-rotate.XXXXXX) || exit 1
+trap 'rm -f "$tmp" "$tmp.old"' EXIT
+
+# awk: parse "Mon Dec 14 22:37:03 2026" prefix to epoch (local time).
+# BusyBox awk has no mktime(); compute via days-from-civil algorithm.
+filter() {
+	awk -v cutoff="$cutoff" -v tzoff="$(date +%z)" '
+	BEGIN {
+		split("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec", mn, " ")
+		for (i = 1; i <= 12; i++) mon[mn[i]] = i
+		# timezone offset seconds, e.g. +0800 -> 28800
+		sign = (substr(tzoff, 1, 1) == "-") ? -1 : 1
+		tzsec = sign * (substr(tzoff, 2, 2) * 3600 + substr(tzoff, 4, 2) * 60)
+	}
+	function epoch(y, m, d, hh, mm, ss,   yy, era, yoe, doy, doe) {
+		yy = (m <= 2) ? y - 1 : y
+		era = int(yy / 400)
+		yoe = yy - era * 400
+		doy = int((153 * ((m > 2) ? m - 3 : m + 9) + 2) / 5) + d - 1
+		doe = yoe * 365 + int(yoe / 4) - int(yoe / 100) + doy
+		return (era * 146097 + doe - 719468) * 86400 + hh * 3600 + mm * 60 + ss - tzsec
+	}
+	{
+		if ($2 in mon && $5 ~ /^[0-9][0-9][0-9][0-9]$/) {
+			split($4, t, ":")
+			if (epoch($5, mon[$2], $3, t[1], t[2], t[3]) < cutoff) next
+		}
+		print
+	}' "$1"
+}
+
+# .old first (older), then current: chronological, no gap, no duplicate
+# generation left behind holding >7d lines.
+if [ -f "$LOG.old" ]; then
+	filter "$LOG.old" > "$tmp.old"
+	cat "$tmp.old" > "$LOG.old"
+fi
+size=$(wc -c < "$LOG")
+filter "$LOG" > "$tmp"
+# append anything logread wrote while filtering (seamless, no lost tail)
+tail -c "+$((size + 1))" "$LOG" >> "$tmp" 2>/dev/null
+cat "$tmp" > "$LOG"
+logger -t av5-log-rotate "kept last ${DAYS}d of $LOG" 2>/dev/null
+exit 0

@@ -47,13 +47,17 @@ return view.extend({
 				window.setTimeout(function () { window.location.reload(); }, 2500);
 			}).catch(function (e) { out.textContent = String(e); });
 		}
-		return E('div', {}, [
-			E('h2', {}, '访客 WiFi'),
+		var guestTag = E('span', { 'style': 'background:#f59e0b;color:#fff;' +
+			'border-radius:6px;padding:2px 8px;font-size:12px;margin-left:8px' },
+			'访客 WiFi');
+		return E('div', { 'style': 'background:#fff7e6;border:1px solid #f0c36d;' +
+			'border-left:6px solid #f59e0b;border-radius:8px;padding:14px' }, [
+			E('h2', {}, ['访客 WiFi', guestTag]),
 			E('p', { 'style': 'font-size:13px' },
 				'双频同名广播，隔离网段只能上网、不能访问内网。当前：' +
 				(enabled ? '已开启' : '已关闭（默认）')),
 			E('div', { 'style': 'font-size:14px;line-height:2.2' }, [
-				'SSID：', ssidIn, E('br'), '密码：', keyIn
+				'SSID（访客）：', ssidIn, guestTag.cloneNode(true), E('br'), '密码：', keyIn
 			]),
 			E('div', { 'class': 'cbi-page-actions' }, [
 				E('button', { 'class': 'btn cbi-button-action',
