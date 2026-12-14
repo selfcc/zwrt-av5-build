@@ -21,6 +21,29 @@ return view.extend({
 			status.indexOf('NeedsLogin') === -1;
 		var out = E('pre', { 'style': 'white-space:pre-wrap' }, status || '(无输出，服务可能未运行)');
 
+		var authBox = E('div', {});
+		function showAuth() {
+			fs.read('/tmp/av5-ts-up.log').then(function (log) {
+				var m = String(log).match(/https:\/\/login\.tailscale\.com\/[^\s]+/);
+				if (m) {
+					authBox.innerHTML = '';
+					authBox.appendChild(E('p', {}, [
+						'请打开授权链接完成登录：',
+						E('a', { 'href': m[0], 'target': '_blank', 'rel': 'noopener' }, m[0])
+					]));
+				} else {
+					authBox.textContent = '等待授权链接生成...（数秒后自动重试）';
+					window.setTimeout(showAuth, 3000);
+				}
+			}).catch(function () { window.setTimeout(showAuth, 3000); });
+		}
+		function tsCmd(args, label) {
+			out.textContent = label + '...';
+			fs.exec('/usr/sbin/tailscale', args).then(function (r) {
+				out.textContent = ((r.stdout || '') + (r.stderr || '')).trim() || label + '完成';
+				window.setTimeout(function () { window.location.reload(); }, 3000);
+			}).catch(function (e) { out.textContent = String(e); });
+		}
 		function svc(action, label) {
 			out.textContent = label + '...';
 			fs.exec('/etc/init.d/tailscale', [action]).then(function () {
@@ -32,7 +55,7 @@ return view.extend({
 			E('h2', {}, 'Tailscale'),
 			E('p', {}, loggedIn
 				? '状态：已登录，tailnet IPv4 ' + ip
-				: '状态：未登录或服务未运行。首次登录请在 SSH 执行 tailscale up 按提示授权。'),
+				: '状态：未登录或服务未运行。点「登录」后按页面给出的授权链接完成授权。'),
 			E('div', { 'class': 'cbi-page-actions' }, [
 				E('button', {
 					'class': 'btn cbi-button-action',
@@ -57,10 +80,30 @@ return view.extend({
 				}, '停止'),
 				' ',
 				E('button', {
+					'class': 'btn cbi-button-action',
+					'click': function () {
+						authBox.textContent = '正在启动登录...';
+						fs.exec('/usr/bin/av5-ts-up', []).then(function () { showAuth(); })
+							.catch(function (e) { authBox.textContent = String(e); });
+					}
+				}, '登录'),
+				' ',
+				E('button', {
+					'class': 'btn',
+					'click': function () { tsCmd(['down'], '断开中'); }
+				}, '断开 (down)'),
+				' ',
+				E('button', {
+					'class': 'btn cbi-button-negative',
+					'click': function () { tsCmd(['logout'], '退出登录中'); }
+				}, '退出登录 (logout)'),
+				' ',
+				E('button', {
 					'class': 'btn',
 					'click': function () { window.location.reload(); }
 				}, '刷新状态')
 			]),
+			authBox,
 			E('h3', {}, 'tailscale status'),
 			out
 		]);

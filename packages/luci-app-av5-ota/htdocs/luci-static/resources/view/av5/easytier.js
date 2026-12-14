@@ -28,7 +28,7 @@ return view.extend({
 
 		return E('div', {}, [
 			E('h2', {}, 'EasyTier'),
-			E('p', {}, '核心程序已内置（/usr/bin/easytier-core，含 easytier-web/easytier-cli）。' +
+			E('p', {}, '核心程序已内置（/usr/bin/easytier-core，含 easytier-cli）。' +
 				'当前配置：' + (enabled ? '已启用' : '未启用（默认关）') +
 				'。网络名称/密钥等参数在配置文件 easytier 中设置后启动。'),
 			E('div', { 'class': 'cbi-page-actions' }, [

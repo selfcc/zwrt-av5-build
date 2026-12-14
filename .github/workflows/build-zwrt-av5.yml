@@ -69,14 +69,13 @@ jobs:
           echo "luci-app-easytier $EASYTIER_LUCI_SHA" >> ../../extra-packages.txt
           cp -rv ../../packages/* .
           cd ../..
-          # EasyTier core/web/cli binaries (aarch64 static) baked into files/
+          # EasyTier core/cli binaries (web dropped, pending Rui final confirm) (aarch64 static) baked into files/
           curl -fsSL --max-time 300 -o /tmp/easytier.zip \
             "https://github.com/EasyTier/EasyTier/releases/download/$EASYTIER_VERSION/easytier-linux-aarch64-$EASYTIER_VERSION.zip"
           echo "$EASYTIER_ZIP_SHA256  /tmp/easytier.zip" | sha256sum -c -
           mkdir -p zwrt/files/usr/bin
           unzip -o -j /tmp/easytier.zip \
             'easytier-linux-aarch64/easytier-core' \
-            'easytier-linux-aarch64/easytier-web' \
             'easytier-linux-aarch64/easytier-cli' -d zwrt/files/usr/bin/
           chmod +x zwrt/files/usr/bin/easytier-*
           ls -la zwrt/files/usr/bin/easytier-*

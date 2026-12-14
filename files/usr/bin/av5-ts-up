@@ -1,0 +1,11 @@
+#!/bin/sh
+# Start tailscale login in background; auth URL lands in /tmp/av5-ts-up.log
+/etc/init.d/tailscale start 2>/dev/null
+sleep 2
+if pgrep -f 'tailscale up' >/dev/null 2>&1; then
+	echo "login already in progress"
+	exit 0
+fi
+: > /tmp/av5-ts-up.log
+setsid /usr/sbin/tailscale up >>/tmp/av5-ts-up.log 2>&1 </dev/null &
+echo "login started"
