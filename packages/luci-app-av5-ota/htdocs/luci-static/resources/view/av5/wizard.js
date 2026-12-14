@@ -6,6 +6,14 @@
 // First-boot wizard: PON/LOID -> broadband account -> WiFi.
 // All fields optional; saving applies UCI only, reboot/apply via LuCI.
 return view.extend({
+	handleSaveApply: function (ev, mode) {
+		return uci.load('av5').then(function () {
+			uci.set('av5', 'setup', 'pending', '0');
+			return uci.save();
+		}).then(function () {
+			return L.ui.changes.apply(mode === '0');
+		});
+	},
 	load: function () {
 		return Promise.all([uci.load('pon'), uci.load('network'), uci.load('wireless')]);
 	},

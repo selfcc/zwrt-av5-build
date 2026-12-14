@@ -236,7 +236,29 @@ if [ ! -f "$MARKER" ]; then
 	uci -q set system.@system[0].log_size='256'
 	uci -q commit system
 
+	# factory generic SSID (open) until wizard sets WiFi password;
+	# retained-config upgrades never reach here (marker survives)
+	for radio in radio0 radio1; do
+		uci -q get "wireless.default_$radio" >/dev/null || continue
+		uci -q set "wireless.default_$radio.ssid=AV5-Setup"
+		uci -q set "wireless.default_$radio.encryption=none"
+		uci -q delete "wireless.default_$radio.key"
+	done
+	uci -q commit wireless
+	uci -q set av5.setup=setup
+	uci -q set av5.setup.pending='1'
+	uci -q commit av5
+
 	touch "$MARKER"
+fi
+
+# config version + migration (idempotent; bump on schema changes)
+CV=$(uci -q get av5.config.version || echo 0)
+if [ "$CV" -lt 3 ] 2>/dev/null; then
+	/usr/bin/av5-netfix
+	uci -q set av5.config=config
+	uci -q set av5.config.version='3'
+	uci -q commit av5
 fi
 
 exit 0
