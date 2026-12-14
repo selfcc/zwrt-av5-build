@@ -28,10 +28,20 @@ return view.extend({
 
 		return E('div', {}, [
 			E('h2', {}, 'EasyTier'),
-			E('p', {}, '核心程序已内置（/usr/bin/easytier-core，含 easytier-cli）。' +
+			E('p', {}, (ver ? '核心已下载到 overlay（含 easytier-cli）。' : '核心未固化进固件，需要时点「下载核心」（校验 sha256，装到 overlay）。') +
 				'当前配置：' + (enabled ? '已启用' : '未启用（默认关）') +
 				'。网络名称/密钥等参数在配置文件 easytier 中设置后启动。'),
 			E('div', { 'class': 'cbi-page-actions' }, [
+				E('button', {
+					'class': 'btn cbi-button-action',
+					'click': function () {
+						out.textContent = '下载中（可能需要一分钟）...';
+						fs.exec('/usr/bin/av5-easytier-download', []).then(function (r) {
+							out.textContent = ((r.stdout || '') + (r.stderr || '')).trim();
+						}).catch(function (e) { out.textContent = String(e); });
+					}
+				}, '下载核心'),
+				' ',
 				E('button', {
 					'class': 'btn cbi-button-action',
 					'click': function () { svc('start', '启动中'); }

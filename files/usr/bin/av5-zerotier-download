@@ -1,0 +1,9 @@
+#!/bin/sh
+# Download ZeroTier core on demand via apk (signed repo), not baked in.
+# Note: snapshot repo may drift vs firmware; apk verifies signatures.
+apk update || { echo "apk update failed"; exit 1; }
+apk add zerotier || { echo "apk add zerotier failed"; exit 1; }
+[ -x /etc/init.d/zerotier ] && /etc/init.d/zerotier disable
+uci -q set zerotier.global.enabled='0' && uci -q commit zerotier
+zerotier-one -v 2>/dev/null || /usr/bin/zerotier-one -v
+echo "installed to overlay; service remains default-off"

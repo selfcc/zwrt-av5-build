@@ -1,0 +1,20 @@
+#!/bin/sh
+# Download EasyTier core+cli on demand (not baked into firmware).
+# Pinned version + sha256; installs into overlay /usr/bin. Default off.
+VER=v2.6.4
+SHA=f533ec25a7ea714e09f645615012200278058525795cc3bb690ff011aec1a70f
+URL="https://github.com/EasyTier/EasyTier/releases/download/$VER/easytier-linux-aarch64-$VER.zip"
+TMP=/tmp/easytier.zip
+ok=0
+for u in "$URL" "https://gh-proxy.com/$URL" "https://ghproxy.net/$URL"; do
+	echo "trying $u"
+	if curl -fsSL --connect-timeout 15 --max-time 300 -o "$TMP" "$u"; then ok=1; break; fi
+done
+[ "$ok" = 1 ] || { echo "download failed"; exit 1; }
+echo "$SHA  $TMP" | sha256sum -c - || { echo "sha256 mismatch"; exit 1; }
+cd /tmp && rm -rf easytier-linux-aarch64 && unzip -o -q "$TMP" 'easytier-linux-aarch64/easytier-core' 'easytier-linux-aarch64/easytier-cli' || exit 1
+cp easytier-linux-aarch64/easytier-core easytier-linux-aarch64/easytier-cli /usr/bin/
+chmod +x /usr/bin/easytier-core /usr/bin/easytier-cli
+rm -rf /tmp/easytier-linux-aarch64 "$TMP"
+/usr/bin/easytier-core --version
+echo "installed to overlay; service remains default-off"
