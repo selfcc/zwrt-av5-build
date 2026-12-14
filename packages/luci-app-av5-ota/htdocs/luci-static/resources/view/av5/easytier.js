@@ -28,7 +28,7 @@ return view.extend({
 
 		return E('div', {}, [
 			E('h2', {}, 'EasyTier'),
-			E('p', {}, '核心已固化进固件（含 easytier-web/easytier-cli），「下载核心」可更新到 overlay。' +
+			E('p', {}, '核心已固化进固件（含 easytier-cli，不含 web），「下载核心」可更新到 overlay。' +
 				'当前配置：' + (enabled ? '已启用' : '未启用（默认关）') +
 				'。网络名称/密钥等参数在配置文件 easytier 中设置后启动。'),
 			E('div', { 'class': 'cbi-page-actions' }, [
