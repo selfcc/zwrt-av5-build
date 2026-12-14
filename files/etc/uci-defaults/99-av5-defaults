@@ -41,8 +41,9 @@ uci -q delete dropbear.@dropbear[0].Interface
 uci -q set dropbear.@dropbear[0].enable='1'
 uci -q commit dropbear
 
-# LuCI poll refresh 1s: header.ut reads luci.main.pollinterval (default 5)
-uci -q set luci.main.pollinterval='1'
+# LuCI poll: mainstream upstream default (pollinterval 5s, charts 3s)
+# retained per Rui decision 2026-12-15; do not force 1s.
+uci -q delete luci.main.pollinterval
 uci -q commit luci
 
 # back-to-top floating button: inject before </body> in theme footers
