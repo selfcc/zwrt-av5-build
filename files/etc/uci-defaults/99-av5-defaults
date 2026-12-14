@@ -47,7 +47,13 @@ grep -q 'av5-optical-sample' /etc/crontabs/root || \
 grep -q 'av5-autobackup' /etc/crontabs/root || \
 	echo '30 4 * * 0 /usr/bin/av5-autobackup' >> /etc/crontabs/root
 grep -q 'av5-system.log' /etc/crontabs/root || \
-	echo '0 5 * * 0 [ -f /overlay/av5-system.log ] && tail -n 2000 /overlay/av5-system.log > /tmp/.av5log && mv /tmp/.av5log /overlay/av5-system.log' >> /etc/crontabs/root
+	echo '0 5 * * * [ -f /overlay/av5-system.log ] && tail -n 2000 /overlay/av5-system.log > /tmp/.av5log && mv /tmp/.av5log /overlay/av5-system.log' >> /etc/crontabs/root
+
+# time sync: domestic NTP sources, sysntpd on (PON/tailscale do not block on it)
+uci -q set system.ntp.enabled='1'
+uci -q set system.ntp.enable_server='0'
+uci -q commit system
+/etc/init.d/sysntpd enable 2>/dev/null
 
 # --- default-off policy (every run: first boot + each sysupgrade) ---
 # nlbwmon traffic monitor stays ON per Rui's list; cpufreq stays ON
