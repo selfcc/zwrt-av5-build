@@ -123,10 +123,9 @@ jobs:
           SYS=$(ls out/*sysupgrade*.bin | head -1)
           SHA=$(sha256sum "$SYS" | cut -d' ' -f1)
           jq -n --arg v "$VERSION" --arg sha "$SHA" \
-            --arg url "https://ota.088998.xyz/$(basename $SYS)" \
-            --arg ghurl "https://github.com/${{ github.repository }}/releases/download/$VERSION/$(basename $SYS)" \
+            --arg url "https://github.com/${{ github.repository }}/releases/download/$VERSION/$(basename $SYS)" \
             --arg notes "ZWRT AV5 $VERSION, upstream fxfall/ZWRT $UPSTREAM_SHA" \
-            '{version:$v, sysupgrade_url:$url, sysupgrade_url_github:$ghurl, sysupgrade_sha256:$sha, notes:$notes}' > out/version.json
+            '{version:$v, sysupgrade_url:$url, sysupgrade_sha256:$sha, notes:$notes}' > out/version.json
           cat out/version.json
           cd out && sha256sum * > sha256sums.txt; ls -la; cat sha256sums.txt
 

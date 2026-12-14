@@ -24,8 +24,7 @@ fetch() { # $1=url $2=output $3=max-time; mirrors only for github.com
 	return 1
 }
 fetch_json() {
-	# primary: own domain (R2); fallback: GitHub release + mirrors
-	fetch "https://ota.088998.xyz/version.json" "$TMP/version.json" 60 && return 0
+	# sole source: GitHub Release of $REPO; mirror prefix only for reachability
 	fetch "https://github.com/$REPO/releases/latest/download/version.json" \
 		"$TMP/version.json" 60
 }
@@ -44,11 +43,7 @@ upgrade)
 	URL="$(jget sysupgrade_url)"; SHA="$(jget sysupgrade_sha256)"
 	[ -n "$URL" ] && [ -n "$SHA" ] || { echo "ERROR bad version.json"; exit 1; }
 	echo "downloading $URL"
-	if ! fetch "$URL" "$TMP/sysupgrade.bin" 900; then
-		GHURL="$(jget sysupgrade_url_github)"
-		[ -n "$GHURL" ] && fetch "$GHURL" "$TMP/sysupgrade.bin" 900 || {
-			echo "ERROR download failed"; exit 1; }
-	fi
+	fetch "$URL" "$TMP/sysupgrade.bin" 900 || { echo "ERROR download failed"; exit 1; }
 	echo "$SHA  $TMP/sysupgrade.bin" | sha256sum -c - || { echo "ERROR sha256 mismatch, abort"; exit 1; }
 	mkdir -p /overlay/av5-backups
 	sysupgrade -b "/overlay/av5-backups/config-$(date +%Y%m%d%H%M%S).tar.gz" || true
