@@ -16,7 +16,7 @@ permissions:
 env:
   UPSTREAM: https://github.com/fxfall/ZWRT.git
   UPSTREAM_SHA: 272deb42d7e4c98a90f74d7a5976c7e136acebef
-  VERSION: v20261214.3
+  VERSION: v20261214.4
 
 jobs:
   build:
@@ -64,6 +64,8 @@ jobs:
           cd zwrt/package
           git clone -q https://github.com/EasyTier/luci-app-easytier.git luci-app-easytier
           git -C luci-app-easytier checkout -q "$EASYTIER_LUCI_SHA"
+          # upstream ships init.d/easytier non-executable; fix mode
+          find luci-app-easytier -path "*/etc/init.d/*" -type f -exec chmod +x {} +
           echo "luci-app-easytier $EASYTIER_LUCI_SHA" >> ../../extra-packages.txt
           cp -rv ../../packages/* .
           cd ../..
@@ -119,6 +121,7 @@ jobs:
           mkdir -p out
           cp -v zwrt/bin/targets/zte/zx279133/*.bin zwrt/bin/targets/zte/zx279133/*.itb out/
           cp -v zwrt/.config out/build.config
+          [ -s missing-packages.txt ] || echo none > missing-packages.txt
           cp -v seed.config missing-packages.txt extra-packages.txt out/ || true
           SYS=$(ls out/*sysupgrade*.bin | head -1)
           SHA=$(sha256sum "$SYS" | cut -d' ' -f1)

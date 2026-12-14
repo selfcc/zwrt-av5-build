@@ -61,7 +61,7 @@ uci -q commit system
 for s in adblock miniupnpd https-dns-proxy zerotier easytier mwan3 ksmbd \
 	ddns sqm sqm-npu autoreboot eqos wifi_schedule zte-iptv \
 	zte-iptv-msd zte-iptv-omcproxy radius wsdd2 etherwake client-limits; do
-	[ -x "/etc/init.d/$s" ] && "/etc/init.d/$s" disable 2>/dev/null
+	chmod +x "/etc/init.d/$s" 2>/dev/null; [ -x "/etc/init.d/$s" ] && "/etc/init.d/$s" disable 2>/dev/null
 done
 uci -q set upnpd.config.enabled='0' && uci -q commit upnpd
 uci -q set adblock.global.adb_enabled='0' && uci -q commit adblock

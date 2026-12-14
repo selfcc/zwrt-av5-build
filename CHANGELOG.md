@@ -1,5 +1,7 @@
 # Changelog
 
+## v20261214.4 (2026-12-14) - easytier init exec bit + release empty-asset fix
+
 ## v20261214.3 (2026-12-14) - defect-fix release, not yet flashed
 - tailscale: restore feed init/config (workflow sed deleted them in .2);
   self-written LuCI page VPN -> Tailscale (status/start/stop/login state)
