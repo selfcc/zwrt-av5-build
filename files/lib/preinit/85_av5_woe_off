@@ -1,0 +1,9 @@
+# Ensure zte_woe_en=0 active after mount_root, before S10boot kmodloader.
+av5_ensure_woe_off() {
+	[ -w /etc ] || return 0
+	if [ "$(cat /etc/modules.d/mt7915e 2>/dev/null)" != "mt7915e zte_woe_en=0" ]; then
+		mkdir -p /etc/modules.d
+		printf 'mt7915e zte_woe_en=0\n' > /etc/modules.d/mt7915e
+	fi
+}
+boot_hook_add preinit_main av5_ensure_woe_off

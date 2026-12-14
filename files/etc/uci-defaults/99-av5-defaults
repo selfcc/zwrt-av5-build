@@ -27,9 +27,8 @@ sed -i 's/^START=80$/START=30/' /etc/init.d/tailscale 2>/dev/null
 # carries the line for fresh installs; rewrite here too so a retained
 # overlay copy of modules.d/mt7915e cannot shadow it after sysupgrade.
 # Takes effect at next boot (module load), not on the running driver.
-if ! grep -qx 'mt7915e zte_woe_en=0' /etc/modules.d/mt7915e 2>/dev/null; then
-	printf '# WOE off: upstream fxfall/ZWRT#224; wifi_d15_en kept\nmt7915e zte_woe_en=0\n' \
-		> /etc/modules.d/mt7915e
+if [ "$(cat /etc/modules.d/mt7915e 2>/dev/null)" != "mt7915e zte_woe_en=0" ]; then
+	printf 'mt7915e zte_woe_en=0\n' > /etc/modules.d/mt7915e
 fi
 
 # rc.d double links: START renumbering (tailscale/sysntpd 80/98 -> 30)
@@ -366,8 +365,8 @@ if [ "$CV" -lt 5 ] 2>/dev/null; then
 		hit=""
 		for sec in $(uci -q show firewall | \
 			sed -n "s/^firewall\.\(@[a-z]*\[[0-9]*\]\)=.*/\1/p"); do
-			case "$(uci -q get "firewall.$sec.name")/$(uci -q get "firewall.$sec.src")/$(uci -q get "firewall.$sec.dest")/$(uci -q get "firewall.$sec.path")" in
-			zerotier/*|*/zerotier/*|*zerotier-one*) hit="$sec"; break ;;
+			case "$(uci -q get "firewall.$sec.name")|$(uci -q get "firewall.$sec.src")|$(uci -q get "firewall.$sec.dest")|$(uci -q get "firewall.$sec.path")" in
+			*zerotier*|*ZeroTier*|*easytier*|*EasyTier*) hit="$sec"; break ;;
 			esac
 		done
 		[ -n "$hit" ] || break
@@ -375,10 +374,12 @@ if [ "$CV" -lt 5 ] 2>/dev/null; then
 	done
 	uci -q commit firewall
 	# named include sections shipped by the zerotier package
-	for sec in zerotier_input zerotier_srcnat zerotier_forward; do
+	for sec in zerotier zerotier_input zerotier_srcnat zerotier_forward easytier; do
 		uci -q delete "firewall.$sec"
 	done
 	uci -q commit firewall
+	rm -f /tmp/luci-indexcache*
+	rm -rf /tmp/luci-modulecache/
 	logger -t av5-defaults "EasyTier/ZeroTier residue removed (migration v5)"
 fi
 if [ "$CV" -lt 5 ] 2>/dev/null; then

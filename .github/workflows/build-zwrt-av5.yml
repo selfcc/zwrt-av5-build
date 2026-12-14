@@ -83,14 +83,15 @@ jobs:
           fi
           # ET/ZT fully removed invariant: no package, helper, page or menu
           for pkg in zerotier luci-app-zerotier easytier luci-app-easytier; do
-            grep -q "^CONFIG_PACKAGE_$pkg=y" zwrt/.config && { echo "ERROR $pkg baked"; exit 1; } || true
+            grep -qE "^CONFIG_PACKAGE_$pkg=[ym]" zwrt/.config && { echo "ERROR $pkg baked"; exit 1; } || true
           done
           if grep -rqiE 'easytier|zerotier' zwrt/files packages seed.config \
                --exclude=99-av5-defaults; then
             echo "ERROR ET/ZT residue outside one-time migration"; exit 1
           fi
           # WOE off invariant (upstream fxfall/ZWRT#224), wifi_d15_en untouched
-          grep -qx 'mt7915e zte_woe_en=0' zwrt/files/etc/modules.d/mt7915e || { echo "ERROR WOE-off line missing"; exit 1; }
+          [ "$(cat zwrt/files/etc/modules.d/mt7915e 2>/dev/null)" = "mt7915e zte_woe_en=0" ] || { echo "ERROR WOE-off line mismatch"; exit 1; }
+          test -f zwrt/files/lib/preinit/85_av5_woe_off || { echo "ERROR preinit WOE hook missing"; exit 1; }
           grep -rq 'wifi_d15_en=0' zwrt/files && { echo "ERROR wifi_d15_en must be kept"; exit 1; } || true
           grep -rqi 'alone' zwrt/files packages seed.config && { echo "ERROR personal SSID in seed"; exit 1; } || true
 

@@ -112,6 +112,7 @@ return view.extend({
 					var name = input.value.trim();
 					if (!name) {
 						clearRemark(function () {
+							restoreBtn.disabled = true;
 							out.textContent = '已清空备注：' + mac;
 						});
 						return;

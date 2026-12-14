@@ -12,12 +12,12 @@ for init in "$ROOT"/etc/init.d/*; do
 	[ -n "$start" ] || continue
 	keep="S${start}${name}"
 	count=0
-	for link in "$ROOT"/etc/rc.d/S[0-9]*"$name"; do
+	for link in "$ROOT"/etc/rc.d/S[0-9]"$name" "$ROOT"/etc/rc.d/S[0-9][0-9]"$name" "$ROOT"/etc/rc.d/S[0-9][0-9][0-9]"$name"; do
 		[ -e "$link" ] || [ -L "$link" ] || continue
 		count=$((count + 1))
 	done
 	[ "$count" -gt 1 ] || continue
-	for link in "$ROOT"/etc/rc.d/S[0-9]*"$name"; do
+	for link in "$ROOT"/etc/rc.d/S[0-9]"$name" "$ROOT"/etc/rc.d/S[0-9][0-9]"$name" "$ROOT"/etc/rc.d/S[0-9][0-9][0-9]"$name"; do
 		[ -e "$link" ] || [ -L "$link" ] || continue
 		if [ "$(basename "$link")" != "$keep" ]; then
 			rm -f "$link"

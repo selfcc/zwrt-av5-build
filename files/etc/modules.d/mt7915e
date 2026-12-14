@@ -1,2 +1,1 @@
-# WOE off: upstream fxfall/ZWRT#224 mt76 tx-complete UAF; wifi_d15_en kept
 mt7915e zte_woe_en=0

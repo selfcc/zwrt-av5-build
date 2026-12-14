@@ -10,6 +10,7 @@ LOG=${1:-/overlay/av5-system.log}
 DAYS=${2:-7}
 [ -f "$LOG" ] || exit 0
 now=$(date +%s)
+[ "$now" -lt 1767225600 ] && exit 0
 cutoff=$((now - DAYS * 86400))
 tmp=$(mktemp /tmp/av5-log-rotate.XXXXXX) || exit 1
 trap 'rm -f "$tmp" "$tmp.old"' EXIT
@@ -46,12 +47,16 @@ filter() {
 # generation left behind holding >7d lines.
 if [ -f "$LOG.old" ]; then
 	filter "$LOG.old" > "$tmp.old"
-	cat "$tmp.old" > "$LOG.old"
+	cmp -s "$tmp.old" "$LOG.old" || cat "$tmp.old" > "$LOG.old"
 fi
 size=$(wc -c < "$LOG")
 filter "$LOG" > "$tmp"
-# append anything logread wrote while filtering (seamless, no lost tail)
-tail -c "+$((size + 1))" "$LOG" >> "$tmp" 2>/dev/null
+cmp -s "$tmp" "$LOG" && exit 0
+cur_size=$(wc -c < "$LOG" 2>/dev/null || echo 0)
+[ "$cur_size" -lt "$size" ] && exit 0
+if [ "$cur_size" -gt "$size" ]; then
+	tail -c "+$((size + 1))" "$LOG" >> "$tmp" 2>/dev/null
+fi
 cat "$tmp" > "$LOG"
 logger -t av5-log-rotate "kept last ${DAYS}d of $LOG" 2>/dev/null
 exit 0

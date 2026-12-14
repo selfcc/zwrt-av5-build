@@ -59,7 +59,10 @@
 				if (row.closest && row.closest('#wifi_assoclist_table'))
 					return;
 				var text = row.textContent || '';
-				if (!/av5-guest|guest_radio|\bguest\b/.test(text))
+				var sid = row.getAttribute('data-sid') || '';
+				var hasGuestId = !!row.querySelector('[id*="guest_radio"]');
+				if (!hasGuestId && !/guest_radio/.test(sid) &&
+					!/av5-guest|guest_radio|\bguest\b/.test(text))
 					return;
 				if (!/GHz|SSID|Master|AP/.test(text))
 					return;
