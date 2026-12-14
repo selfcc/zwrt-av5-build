@@ -9,8 +9,12 @@ REPO="selfcc/zwrt-av5-build"
 TMP=/tmp/av5-ota
 mkdir -p "$TMP"
 
-fetch() { # $1=github url $2=output $3=max-time
+fetch() { # $1=url $2=output $3=max-time; mirrors only for github.com
 	for prefix in "" "https://gh-proxy.com/" "https://ghproxy.net/"; do
+		case "$1" in
+		https://github.com/*) ;;
+		*) [ -n "$prefix" ] && continue ;;
+		esac
 		if curl -fsSL --connect-timeout 15 --max-time "$3" --retry 1 \
 			-o "$2" "${prefix}$1"; then
 			[ -n "$prefix" ] && echo "via mirror $prefix" >&2
@@ -20,6 +24,8 @@ fetch() { # $1=github url $2=output $3=max-time
 	return 1
 }
 fetch_json() {
+	# primary: own domain (R2); fallback: GitHub release + mirrors
+	fetch "https://ota.088998.xyz/version.json" "$TMP/version.json" 60 && return 0
 	fetch "https://github.com/$REPO/releases/latest/download/version.json" \
 		"$TMP/version.json" 60
 }
@@ -38,7 +44,11 @@ upgrade)
 	URL="$(jget sysupgrade_url)"; SHA="$(jget sysupgrade_sha256)"
 	[ -n "$URL" ] && [ -n "$SHA" ] || { echo "ERROR bad version.json"; exit 1; }
 	echo "downloading $URL"
-	fetch "$URL" "$TMP/sysupgrade.bin" 900 || { echo "ERROR download failed"; exit 1; }
+	if ! fetch "$URL" "$TMP/sysupgrade.bin" 900; then
+		GHURL="$(jget sysupgrade_url_github)"
+		[ -n "$GHURL" ] && fetch "$GHURL" "$TMP/sysupgrade.bin" 900 || {
+			echo "ERROR download failed"; exit 1; }
+	fi
 	echo "$SHA  $TMP/sysupgrade.bin" | sha256sum -c - || { echo "ERROR sha256 mismatch, abort"; exit 1; }
 	mkdir -p /overlay/av5-backups
 	sysupgrade -b "/overlay/av5-backups/config-$(date +%Y%m%d%H%M%S).tar.gz" || true
