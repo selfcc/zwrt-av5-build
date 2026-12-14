@@ -41,7 +41,7 @@ return view.extend({
 		}
 		return E('div', {}, [
 			E('h2', {}, 'AV5 OTA 更新'),
-			E('p', {}, '当前版本：' + cur + '。检查更新连接 GitHub 仓库 selfcc/zwrt-av5-build 的 Release，升级前自动备份配置、校验 sha256、保留配置刷入。'),
+			E('p', {}, '当前版本：' + cur + '。检查更新连接 GitHub 仓库 selfcc/zwrt-av5-build 的 Release，升级前自动备份配置、校验 sha256、保留配置刷入。注意：软件包源为上游快照源，勿自行安装 kmod 类内核包，以免与自编译内核不匹配。'),
 			E('div', { 'class': 'cbi-page-actions' }, [
 				E('button', {
 					'class': 'btn cbi-button-action',

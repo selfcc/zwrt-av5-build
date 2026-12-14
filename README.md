@@ -23,3 +23,11 @@ OTA、多拨 mwan3、SQM、加密 DNS、IPv6 防火墙、设备限速、USB SMB�
 4G 备份 WAN、网速测试、自动备份、EasyTier、ZeroTier、WireGuard。
 
 不精简：主题/语言包/FTTR/VoIP/调试工具全保留。
+
+## 回滚预案
+- OTA/保留配置刷入前自动备份配置到 /overlay/av5-backups（留 4 份），
+  刷坏或配置异常时在后台「备份与更新」恢复，或 SSH sysupgrade -r。
+- 固件刷坏无法启动：TTL/U-Boot 恢复（env 备份与原厂备份见私有备忘录），
+  禁用 fw_setenv（本包已移除 uboot-envtools）。
+- 线路回滚：光纤拔回旧华为光猫+水星拨号，旧猫不重置。
+- 软件包源为上游快照源，勿自行安装 kmod 类内核包。

@@ -92,6 +92,14 @@ for s in myddns_ipv4 myddns_ipv6; do
 done
 uci -q commit ddns
 
+# UPnP: bind wan, drop vendor STUN residue, secure mode
+uci -q set upnpd.config.external_iface='wan'
+uci -q delete upnpd.config.stun_host
+uci -q delete upnpd.config.stun_port
+uci -q set upnpd.config.secure_mode='1'
+uci -q set upnpd.config.force_forwarding='0'
+uci -q commit upnpd
+
 # nlbwmon database persist on overlay (was RAM, lost on reboot)
 mkdir -p /overlay/nlbwmon
 uci -q set nlbwmon.@nlbwmon[0].database_directory='/overlay/nlbwmon'
@@ -101,6 +109,7 @@ uci -q commit nlbwmon
 uci -q delete dhcp.@dnsmasq[0].interface
 uci -q add_list dhcp.@dnsmasq[0].interface='lan'
 uci -q add_list dhcp.@dnsmasq[0].interface='guest'
+uci -q add_list dhcp.@dnsmasq[0].interface='tailscale'
 uci -q commit dhcp
 
 # HTTPS LuCI (self-signed via px5g, luci-ssl); HTTP kept, no redirect

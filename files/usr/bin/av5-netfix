@@ -84,6 +84,37 @@ for pair in "lan tailscale" "tailscale lan"; do
 done
 uci commit firewall
 
+# --- zerotier zone (device wildcard zt+); easytier self-manages firewall
+# via auto_config_firewall=1 in its config ---
+zzone=""
+for s in $(uci -q show firewall | sed -n "s/^firewall\.\(@zone\[[0-9]*\]\)=zone$/\1/p"); do
+	[ "$(uci -q get "firewall.$s.name")" = "zerotier" ] && zzone="$s"
+done
+if [ -z "$zzone" ]; then
+	zzone=$(uci add firewall zone)
+	uci set "firewall.$zzone.name=zerotier"
+fi
+uci set "firewall.$zzone.input=ACCEPT"
+uci set "firewall.$zzone.output=ACCEPT"
+uci set "firewall.$zzone.forward=ACCEPT"
+uci set "firewall.$zzone.masq=1"
+uci set "firewall.$zzone.device=zt+"
+uci -q delete "firewall.$zzone.network"
+for pair in "lan zerotier" "zerotier lan"; do
+	set -- $pair
+	ok=""
+	for s in $(uci -q show firewall | sed -n "s/^firewall\.\(@forwarding\[[0-9]*\]\)=forwarding$/\1/p"); do
+		if [ "$(uci -q get "firewall.$s.src")" = "$1" ] && \
+		   [ "$(uci -q get "firewall.$s.dest")" = "$2" ]; then ok=1; fi
+	done
+	if [ -z "$ok" ]; then
+		f=$(uci add firewall forwarding)
+		uci set "firewall.$f.src=$1"
+		uci set "firewall.$f.dest=$2"
+	fi
+done
+uci commit firewall
+
 # --- zerotier fw4 includes: placeholder files so fw4 never errors when
 # zerotier is not running; zerotier init overwrites them on start ---
 mkdir -p /var/run/zerotier-one/_fw4
