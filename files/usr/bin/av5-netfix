@@ -1,0 +1,94 @@
+#!/bin/sh
+# AV5 network/firewall invariant fixups. Idempotent, run every boot
+# (av5-fixups init, before network) and from uci-defaults.
+# Hardware truth: WAN is PPPoE on pon.41 (GPON VLAN 41). Never touches
+# PPPoE credentials or wireless config.
+
+# --- pon.41 VLAN device section ---
+found=""
+for s in $(uci -q show network | sed -n "s/^network\.\(@device\[[0-9]*\]\)=device$/\1/p"); do
+	[ "$(uci -q get "network.$s.name")" = "pon.41" ] && found="$s"
+done
+# delete stale empty bridge shells; re-query each time (indices renumber)
+for stale in br-wan br-wan6; do
+	while :; do
+		hit=""
+		for s in $(uci -q show network | sed -n "s/^network\.\(@device\[[0-9]*\]\)=device$/\1/p"); do
+			if [ "$(uci -q get "network.$s.name")" = "$stale" ]; then hit="$s"; break; fi
+		done
+		[ -n "$hit" ] || break
+		uci -q delete "network.$hit"
+	done
+done
+# re-find pon.41 after deletions
+found=""
+for s in $(uci -q show network | sed -n "s/^network\.\(@device\[[0-9]*\]\)=device$/\1/p"); do
+	[ "$(uci -q get "network.$s.name")" = "pon.41" ] && found="$s"
+done
+if [ -z "$found" ]; then
+	found=$(uci add network device)
+	uci set "network.$found.name=pon.41"
+fi
+uci set "network.$found.type=8021q"
+uci set "network.$found.ifname=pon"
+uci set "network.$found.vid=41"
+
+# --- wan: PPPoE on pon.41, no legacy bridge type (br-wan empty shell bug) ---
+uci -q get network.wan >/dev/null || uci set network.wan=interface
+[ -n "$(uci -q get network.wan.proto)" ] || uci set network.wan.proto=pppoe
+uci set network.wan.device=pon.41
+uci -q delete network.wan.type
+[ -n "$(uci -q get network.wan.ipv6)" ] || uci set network.wan.ipv6=auto
+
+# --- wan6: disabled (IPv6 via wan_6 auto), correct device, no bridge type ---
+uci -q get network.wan6 >/dev/null || uci set network.wan6=interface
+[ -n "$(uci -q get network.wan6.proto)" ] || uci set network.wan6.proto=dhcpv6
+uci set network.wan6.device=pon.41
+uci -q delete network.wan6.type
+uci set network.wan6.disabled=1
+
+# --- tailscale interface ---
+uci -q get network.tailscale >/dev/null || uci set network.tailscale=interface
+uci set network.tailscale.proto=none
+uci set network.tailscale.device=tailscale0
+uci commit network
+
+# --- firewall: tailscale zone invariants ---
+zone=""
+for s in $(uci -q show firewall | sed -n "s/^firewall\.\(@zone\[[0-9]*\]\)=zone$/\1/p"); do
+	[ "$(uci -q get "firewall.$s.name")" = "tailscale" ] && zone="$s"
+done
+if [ -z "$zone" ]; then
+	zone=$(uci add firewall zone)
+	uci set "firewall.$zone.name=tailscale"
+fi
+uci set "firewall.$zone.input=ACCEPT"
+uci set "firewall.$zone.output=ACCEPT"
+uci set "firewall.$zone.forward=ACCEPT"
+uci set "firewall.$zone.masq=1"
+uci set "firewall.$zone.device=tailscale0"
+uci -q delete "firewall.$zone.network"
+
+for pair in "lan tailscale" "tailscale lan"; do
+	set -- $pair
+	ok=""
+	for s in $(uci -q show firewall | sed -n "s/^firewall\.\(@forwarding\[[0-9]*\]\)=forwarding$/\1/p"); do
+		if [ "$(uci -q get "firewall.$s.src")" = "$1" ] && \
+		   [ "$(uci -q get "firewall.$s.dest")" = "$2" ]; then ok=1; fi
+	done
+	if [ -z "$ok" ]; then
+		f=$(uci add firewall forwarding)
+		uci set "firewall.$f.src=$1"
+		uci set "firewall.$f.dest=$2"
+	fi
+done
+uci commit firewall
+
+# --- zerotier fw4 includes: placeholder files so fw4 never errors when
+# zerotier is not running; zerotier init overwrites them on start ---
+mkdir -p /var/run/zerotier-one/_fw4
+for f in input.nft srcnat.nft; do
+	[ -e "/var/run/zerotier-one/_fw4/$f" ] || : > "/var/run/zerotier-one/_fw4/$f"
+done
+
+exit 0

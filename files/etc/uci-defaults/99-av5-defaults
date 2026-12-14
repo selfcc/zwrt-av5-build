@@ -1,47 +1,44 @@
 #!/bin/sh
 # AV5 baked-in defaults. Mechanism only - no accounts/passwords/LOID.
-# Marker in overlay: fresh flash / factory reset -> apply defaults;
-# sysupgrade keeping config -> marker survives, user settings preserved.
+# Runs on first boot and after each sysupgrade (uci-defaults semantics).
+# Marker in overlay gates first-boot-only defaults; mechanism fixes and
+# default-off service policy apply on every run.
 MARKER=/etc/av5-defaults-applied
 
-# --- mechanism fixes: apply every time (idempotent) ---
+# --- network/firewall invariants (wan=pon.41 PPPoE, wan6 disabled,
+# tailscale iface+zone, zerotier fw4 placeholders). Also runs every
+# boot via av5-fixups init (START=12, before network/firewall). ---
+/usr/bin/av5-netfix
+/etc/init.d/av5-fixups enable 2>/dev/null
+
+# --- PON auto-reregister: formal init service; strip legacy rc.local line
+# (script lock also guards against duplicates) ---
+/etc/init.d/pon-auto enable 2>/dev/null
+sed -i '/pon-auto\.sh/d' /etc/rc.local 2>/dev/null
+/etc/init.d/pon-auto start 2>/dev/null
+
+# --- tailscale: feed package init/config (state /etc/tailscale/tailscaled.state) ---
+/etc/init.d/tailscale enable 2>/dev/null
+
 # dropbear listen on all interfaces (not LAN only) so tailnet SSH works
 uci -q delete dropbear.@dropbear[0].Interface
 uci -q set dropbear.@dropbear[0].enable='1'
 uci -q commit dropbear
 
-# tailscale firewall zone + forwarding (idempotent)
-if ! uci -q show firewall | grep -q "name='tailscale'"; then
-	uci add firewall zone >/dev/null
-	uci set firewall.@zone[-1].name='tailscale'
-	uci set firewall.@zone[-1].input='ACCEPT'
-	uci set firewall.@zone[-1].output='ACCEPT'
-	uci set firewall.@zone[-1].forward='ACCEPT'
-	uci set firewall.@zone[-1].masq='1'
-	uci set firewall.@zone[-1].device='tailscale0'
-	uci add firewall forwarding >/dev/null
-	uci set firewall.@forwarding[-1].src='lan'
-	uci set firewall.@forwarding[-1].dest='tailscale'
-	uci add firewall forwarding >/dev/null
-	uci set firewall.@forwarding[-1].src='tailscale'
-	uci set firewall.@forwarding[-1].dest='lan'
-	uci commit firewall
-fi
-[ -x /etc/init.d/tailscale ] && /etc/init.d/tailscale enable
+# LuCI poll refresh 1s: header.ut reads luci.main.pollinterval (default 5)
+uci -q set luci.main.pollinterval='1'
+uci -q commit luci
 
-# back-to-top floating button: inject into theme headers (idempotent)
-for h in /usr/lib/lua/luci/view/themes/*/header.htm \
-	/usr/share/ucode/luci/template/themes/*/header.ut; do
+# back-to-top floating button: inject before </body> in theme footers
+# (argon ucode footer.ut has </body>; header.ut does not)
+for h in /usr/share/ucode/luci/template/themes/*/footer.ut \
+	/usr/lib/lua/luci/view/themes/*/footer.htm \
+	/usr/lib/lua/luci/view/themes/*/header.htm; do
 	[ -f "$h" ] || continue
 	grep -q 'av5-top.js' "$h" 2>/dev/null && continue
+	grep -q '</body>' "$h" 2>/dev/null || continue
 	sed -i 's|</body>|<script src="/luci-static/av5-top.js"></script></body>|' "$h" 2>/dev/null || true
 done
-
-# LuCI poll refresh -> 1s where the pattern is known (best effort)
-LUCIJS=/www/luci-static/resources/luci.js
-if [ -f "$LUCIJS" ]; then
-	sed -i 's/interval ? interval \* 1000 : 5000/interval ? interval * 1000 : 1000/' "$LUCIJS" 2>/dev/null || true
-fi
 
 # cron: optical sampling (RAM), weekly auto-backup check, log trim
 touch /etc/crontabs/root
@@ -51,6 +48,18 @@ grep -q 'av5-autobackup' /etc/crontabs/root || \
 	echo '30 4 * * 0 /usr/bin/av5-autobackup' >> /etc/crontabs/root
 grep -q 'av5-system.log' /etc/crontabs/root || \
 	echo '0 5 * * 0 [ -f /overlay/av5-system.log ] && tail -n 2000 /overlay/av5-system.log > /tmp/.av5log && mv /tmp/.av5log /overlay/av5-system.log' >> /etc/crontabs/root
+
+# --- default-off policy (every run: first boot + each sysupgrade) ---
+# nlbwmon traffic monitor stays ON per Rui's list.
+for s in adblock miniupnpd https-dns-proxy zerotier easytier mwan3 ksmbd ddns sqm; do
+	[ -x "/etc/init.d/$s" ] && "/etc/init.d/$s" disable 2>/dev/null
+done
+uci -q set upnpd.config.enabled='0' && uci -q commit upnpd
+uci -q set adblock.global.adb_enabled='0' && uci -q commit adblock
+
+# usteer kicking disabled by default (Rui: no connection limits)
+uci -q set usteer.@usteer[0].enabled='0' && uci -q commit usteer
+/etc/init.d/usteer disable 2>/dev/null; /etc/init.d/usteer stop 2>/dev/null
 
 # --- first-boot defaults only (marker gated) ---
 if [ ! -f "$MARKER" ]; then
@@ -72,27 +81,7 @@ if [ ! -f "$MARKER" ]; then
 	uci -q set system.@system[0].log_size='256'
 	uci -q commit system
 
-	# usteer on
-	if uci -q get usteer.@usteer[0] >/dev/null; then
-		uci -q set usteer.@usteer[0].enabled='0'
-		uci -q commit usteer
-	fi
-
-	# optional services default OFF (switches in LuCI)
-	for s in adblock miniupnpd https-dns-proxy zerotier easytier mwan3 ksmbd; do
-		[ -x "/etc/init.d/$s" ] && "/etc/init.d/$s" disable 2>/dev/null
-	done
-	uci -q set upnpd.config.enabled='0' && uci -q commit upnpd
-	uci -q set adblock.global.adb_enabled='0' && uci -q commit adblock
-
 	touch "$MARKER"
 fi
-
-# PON auto-reregister watchdog (O3 stuck fix, 2026-12-14)
-chmod +x /usr/bin/pon-auto.sh 2>/dev/null
-grep -q pon-auto /etc/rc.local 2>/dev/null || sed -i 's|^exit 0|/usr/bin/pon-auto.sh \&\nexit 0|' /etc/rc.local
-# usteer kicking disabled by default (Rui: no connection limits)
-uci -q set usteer.@usteer[0].enabled='0' && uci -q commit usteer
-/etc/init.d/usteer disable 2>/dev/null; /etc/init.d/usteer stop 2>/dev/null
 
 exit 0

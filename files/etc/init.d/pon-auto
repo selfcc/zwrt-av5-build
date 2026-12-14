@@ -1,0 +1,12 @@
+#!/bin/sh /etc/rc.common
+# AV5 PON auto-reregister watchdog (formal service, replaces rc.local hack)
+START=90
+STOP=10
+
+start() {
+	/usr/bin/pon-auto.sh &
+}
+
+stop() {
+	killall pon-auto.sh 2>/dev/null
+}

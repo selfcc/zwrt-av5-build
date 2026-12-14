@@ -1,0 +1,12 @@
+#!/bin/sh /etc/rc.common
+# AV5 invariant fixups, before network (START=20) and firewall (START=19)
+START=12
+STOP=89
+
+start() {
+	/usr/bin/av5-netfix
+}
+
+boot() {
+	start
+}

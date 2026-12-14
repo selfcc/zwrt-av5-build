@@ -16,7 +16,7 @@ permissions:
 env:
   UPSTREAM: https://github.com/fxfall/ZWRT.git
   UPSTREAM_SHA: 272deb42d7e4c98a90f74d7a5976c7e136acebef
-  VERSION: v20261214.2
+  VERSION: v20261214.3
 
 jobs:
   build:
@@ -58,9 +58,8 @@ jobs:
       - name: Extra LuCI packages (non-fatal)
         run: |
           cd zwrt/package
-          git clone -q --depth 1 https://github.com/asvow/luci-app-tailscale.git luci-app-tailscale || true
           git clone -q --depth 1 https://github.com/EasyTier/luci-app-easytier.git luci-app-easytier || true
-          for d in luci-app-tailscale luci-app-easytier; do
+          for d in luci-app-easytier; do
             [ -d "$d/.git" ] && echo "$d $(git -C $d rev-parse HEAD)" >> ../../extra-packages.txt || echo "$d CLONE-FAILED" >> ../../extra-packages.txt
           done
           cat ../../extra-packages.txt
@@ -71,13 +70,12 @@ jobs:
         run: |
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          # asvow luci-app-tailscale: avoid init/config clash with feed tailscale
-          sed -i '/\/etc\/init.d\/tailscale/d;/\/etc\/config\/tailscale/d' feeds/packages/net/tailscale/Makefile || true
+          # tailscale: keep feed init/config (v20261214.2 bug: sed deleted them)
 
       - name: Configure G7615AV5 from seed
         run: |
           cp -rv files zwrt/files
-          chmod +x zwrt/files/usr/bin/* zwrt/files/etc/uci-defaults/*
+          chmod +x zwrt/files/usr/bin/* zwrt/files/etc/uci-defaults/* zwrt/files/etc/init.d/*
           cp seed.config zwrt/.config
           cd zwrt && make defconfig
           grep -E 'DEVICE_zte_g7615av5|ROOTFS_INITRAMFS' .config
