@@ -2,31 +2,44 @@
 # AV5 OTA: check / upgrade from GitHub Release of selfcc/zwrt-av5-build.
 # Usage: av5-ota check | av5-ota upgrade
 # Manual confirmation happens in LuCI; this script never auto-runs.
-VERSION_URL="https://github.com/selfcc/zwrt-av5-build/releases/latest/download/version.json"
+# GitHub direct is often unreachable from CN broadband: try direct first,
+# then public GitHub mirrors. Firmware integrity is sha256-checked;
+# note version.json fetched via a mirror is only as trustworthy as it.
+REPO="selfcc/zwrt-av5-build"
 TMP=/tmp/av5-ota
 mkdir -p "$TMP"
 
+fetch() { # $1=github url $2=output $3=max-time
+	for prefix in "" "https://gh-proxy.com/" "https://ghproxy.net/"; do
+		if curl -fsSL --connect-timeout 15 --max-time "$3" --retry 1 \
+			-o "$2" "${prefix}$1"; then
+			[ -n "$prefix" ] && echo "via mirror $prefix" >&2
+			return 0
+		fi
+	done
+	return 1
+}
 fetch_json() {
-	curl -fsSL --max-time 30 -o "$TMP/version.json" "$VERSION_URL" || return 1
+	fetch "https://github.com/$REPO/releases/latest/download/version.json" \
+		"$TMP/version.json" 60
 }
 jget() { jsonfilter -i "$TMP/version.json" -e "@.$1" 2>/dev/null; }
 
 case "$1" in
 check)
-	fetch_json || { echo "ERROR fetch version.json failed"; exit 1; }
+	fetch_json || { echo "ERROR fetch version.json failed (direct+mirrors)"; exit 1; }
 	echo "current=$(cat /etc/av5-version 2>/dev/null || echo unknown)"
 	echo "latest=$(jget version)"
 	echo "notes=$(jget notes)"
 	echo "url=$(jget sysupgrade_url)"
 	;;
 upgrade)
-	fetch_json || { echo "ERROR fetch version.json failed"; exit 1; }
+	fetch_json || { echo "ERROR fetch version.json failed (direct+mirrors)"; exit 1; }
 	URL="$(jget sysupgrade_url)"; SHA="$(jget sysupgrade_sha256)"
 	[ -n "$URL" ] && [ -n "$SHA" ] || { echo "ERROR bad version.json"; exit 1; }
 	echo "downloading $URL"
-	curl -fSL --max-time 600 -o "$TMP/sysupgrade.bin" "$URL" || { echo "ERROR download failed"; exit 1; }
+	fetch "$URL" "$TMP/sysupgrade.bin" 900 || { echo "ERROR download failed"; exit 1; }
 	echo "$SHA  $TMP/sysupgrade.bin" | sha256sum -c - || { echo "ERROR sha256 mismatch, abort"; exit 1; }
-	# auto backup config before flashing (overlay, keep last 4)
 	mkdir -p /overlay/av5-backups
 	sysupgrade -b "/overlay/av5-backups/config-$(date +%Y%m%d%H%M%S).tar.gz" || true
 	ls -t /overlay/av5-backups/config-*.tar.gz 2>/dev/null | tail -n +5 | xargs -r rm -f

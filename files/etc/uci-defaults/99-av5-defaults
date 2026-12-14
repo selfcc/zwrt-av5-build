@@ -49,13 +49,141 @@ grep -q 'av5-autobackup' /etc/crontabs/root || \
 grep -q 'av5-system.log' /etc/crontabs/root || \
 	echo '0 5 * * 0 [ -f /overlay/av5-system.log ] && tail -n 2000 /overlay/av5-system.log > /tmp/.av5log && mv /tmp/.av5log /overlay/av5-system.log' >> /etc/crontabs/root
 
+# PON mode: this line is GPON; rom default xgpon fails registration.
+# serial/loid are user data, never written here.
+uci -q set pon.main.mode='gpon' && uci -q commit pon
+
 # --- default-off policy (every run: first boot + each sysupgrade) ---
-# nlbwmon traffic monitor stays ON per Rui's list.
-for s in adblock miniupnpd https-dns-proxy zerotier easytier mwan3 ksmbd ddns sqm; do
+# nlbwmon traffic monitor stays ON per Rui's list; cpufreq stays ON
+# (system frequency scaling base service).
+for s in adblock miniupnpd https-dns-proxy zerotier easytier mwan3 ksmbd \
+	ddns sqm sqm-npu autoreboot eqos wifi_schedule zte-iptv \
+	zte-iptv-msd zte-iptv-omcproxy radius wsdd2 etherwake client-limits; do
 	[ -x "/etc/init.d/$s" ] && "/etc/init.d/$s" disable 2>/dev/null
 done
 uci -q set upnpd.config.enabled='0' && uci -q commit upnpd
 uci -q set adblock.global.adb_enabled='0' && uci -q commit adblock
+uci -q set zerotier.global.enabled='0' && uci -q commit zerotier
+uci -q set easytier.@easytier[0].enabled='0' && uci -q commit easytier
+
+# mwan3 hotplug: silent exit when mwan3 disabled (was warn spam per ifup)
+for h in /etc/hotplug.d/iface/15-mwan3 /etc/hotplug.d/iface/16-mwan3-user; do
+	[ -f "$h" ] || continue
+	grep -q 'av5-mwan3-guard' "$h" 2>/dev/null && continue
+	sed -i '2i /etc/init.d/mwan3 enabled 2>/dev/null || exit 0 # av5-mwan3-guard' "$h" 2>/dev/null || true
+done
+
+# SQM default queue was bound to nonexistent eth1: bind pppoe-wan, off.
+# (zte-sqm vendor NPU page remains as the alternative entry, also off.)
+if uci -q get sqm.eth1 >/dev/null; then
+	uci -q rename sqm.eth1=wan
+fi
+if uci -q get sqm.wan >/dev/null; then
+	uci -q set sqm.wan.interface='pppoe-wan'
+	uci -q set sqm.wan.enabled='0'
+	uci -q commit sqm
+fi
+
+# DDNS: drop shipped example services
+for s in myddns_ipv4 myddns_ipv6; do
+	case "$(uci -q get ddns.$s.lookup_host)" in
+	*example.com) uci -q delete "ddns.$s" ;;
+	esac
+done
+uci -q commit ddns
+
+# nlbwmon database persist on overlay (was RAM, lost on reboot)
+mkdir -p /overlay/nlbwmon
+uci -q set nlbwmon.@nlbwmon[0].database_directory='/overlay/nlbwmon'
+uci -q commit nlbwmon
+
+# dnsmasq: listen on lan+guest only, not wan/global IPv6
+uci -q delete dhcp.@dnsmasq[0].interface
+uci -q add_list dhcp.@dnsmasq[0].interface='lan'
+uci -q add_list dhcp.@dnsmasq[0].interface='guest'
+uci -q commit dhcp
+
+# HTTPS LuCI (self-signed via px5g, luci-ssl); HTTP kept, no redirect
+uci -q delete uhttpd.main.listen_https
+uci -q add_list uhttpd.main.listen_https='0.0.0.0:443'
+uci -q add_list uhttpd.main.listen_https='[::]:443'
+uci -q set uhttpd.main.redirect_https='0'
+uci -q commit uhttpd
+
+# ksmbd USB share template (service default-off); drop stale fstab mount
+if ! uci -q show ksmbd | grep -q "=share"; then
+	sh=$(uci add ksmbd share)
+	uci set "ksmbd.$sh.name=usb"
+	uci set "ksmbd.$sh.path=/mnt/sda1"
+	uci set "ksmbd.$sh.read_only=no"
+	uci set "ksmbd.$sh.guest_ok=yes"
+	uci set "ksmbd.$sh.create_mask=0666"
+	uci set "ksmbd.$sh.dir_mask=0777"
+	uci commit ksmbd
+fi
+for s in $(uci -q show fstab | sed -n "s/^fstab\.\(@mount\[[0-9]*\]\)=mount$/\1/p"); do
+	if [ "$(uci -q get "fstab.$s.uuid")" = "2A0C-D8A9" ] && \
+	   [ "$(uci -q get "fstab.$s.enabled")" = "0" ]; then
+		uci -q delete "fstab.$s"; uci -q commit fstab; break
+	fi
+done
+
+# guest WiFi template: disabled SSID + isolated subnet (create once)
+if ! uci -q get network.guest >/dev/null; then
+	uci set network.guest=interface
+	uci set network.guest.proto=static
+	uci set network.guest.ipaddr=192.168.2.1
+	uci set network.guest.netmask=255.255.255.0
+	uci commit network
+	uci set dhcp.guest=dhcp
+	uci set dhcp.guest.interface=guest
+	uci set dhcp.guest.start=100
+	uci set dhcp.guest.limit=150
+	uci set dhcp.guest.leasetime=12h
+	uci commit dhcp
+	gz=$(uci add firewall zone)
+	uci set "firewall.$gz.name=guest"
+	uci set "firewall.$gz.input=REJECT"
+	uci set "firewall.$gz.output=ACCEPT"
+	uci set "firewall.$gz.forward=REJECT"
+	uci set "firewall.$gz.network=guest"
+	gf=$(uci add firewall forwarding)
+	uci set "firewall.$gf.src=guest"
+	uci set "firewall.$gf.dest=wan"
+	for port in 53 67; do
+		gr=$(uci add firewall rule)
+		uci set "firewall.$gr.name=guest-allow-$port"
+		uci set "firewall.$gr.src=guest"
+		uci set "firewall.$gr.dest_port=$port"
+		uci set "firewall.$gr.proto=udp"
+		uci set "firewall.$gr.target=ACCEPT"
+	done
+	uci commit firewall
+	for radio in radio0 radio1; do
+		uci -q get "wireless.$radio" >/dev/null || continue
+		uci set "wireless.guest_$radio=wifi-iface"
+		uci set "wireless.guest_$radio.device=$radio"
+		uci set "wireless.guest_$radio.mode=ap"
+		uci set "wireless.guest_$radio.network=guest"
+		uci set "wireless.guest_$radio.ssid=alone-guest"
+		uci set "wireless.guest_$radio.encryption=none"
+		uci set "wireless.guest_$radio.isolate=1"
+		uci set "wireless.guest_$radio.disabled=1"
+	done
+	uci commit wireless
+fi
+
+# WireGuard template interface (disabled; key generated on-device only)
+if ! uci -q get network.wg0 >/dev/null; then
+	uci set network.wg0=interface
+	uci set network.wg0.proto=wireguard
+	uci set network.wg0.disabled=1
+	uci set network.wg0.listen_port=51820
+	uci add_list network.wg0.addresses='10.8.0.1/24'
+	key=$(wg genkey 2>/dev/null)
+	[ -n "$key" ] && uci set "network.wg0.private_key=$key"
+	uci commit network
+fi
 
 # usteer kicking disabled by default (Rui: no connection limits)
 uci -q set usteer.@usteer[0].enabled='0' && uci -q commit usteer

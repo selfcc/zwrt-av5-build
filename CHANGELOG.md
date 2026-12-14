@@ -16,6 +16,20 @@
 - seed cleanup: drop non-feed luci-app-argon-config (bundled in theme),
   luci-app-nft-qos (eqos+npu-qos instead), luci-app-netspeedtest/
   speedtest-cli (cdnspeedtest CLI instead)
+- pon default mode=gpon (rom xgpon fails on GPON line)
+- av5-ota mirror fallback (gh-proxy/ghproxy) + longer timeout, device-tested
+- EasyTier core/web/cli v2.6.4 aarch64 baked in (sha256 pinned), LuCI page
+  under VPN menu; ZeroTier verified complete, default-off; WireGuard
+  disabled template interface wg0 with on-device generated key
+- optical sample parses zte-ponctl RX; mwan3 hotplug silent when disabled
+- SQM queue rebound eth1->pppoe-wan; DDNS examples removed; guest WiFi
+  template (disabled, isolated 192.168.2.0/24); ksmbd USB share template;
+  stale fstab mount removed; nlbwmon DB on overlay; dnsmasq lan+guest only;
+  HTTPS LuCI via luci-ssl (self-signed, HTTP kept)
+- default-off expanded (autoreboot/eqos/wifi_schedule/zte-iptv*/radius/
+  wsdd2/etherwake/client-limits/sqm-npu); cpufreq kept as system base
+- workflow: external clone pinned to commit, failures fatal, missing
+  seed packages now fail the build
 
 ## v20261214.1 (2026-12-14)
 - 上游 fxfall/ZWRT @ 272deb42d7e4c98a90f74d7a5976c7e136acebef，profile zte_g7615av5

@@ -6,10 +6,7 @@ for z in /sys/class/thermal/thermal_zone*/temp; do
 	[ -f "$z" ] && TEMP=$(awk '{printf "%.1f", $1/1000}' "$z") && break
 done
 RX=""
-# best effort: vendor pon tools / ubus, else leave blank
-if command -v pon >/dev/null 2>&1; then
-	RX=$(pon status 2>/dev/null | grep -ioE 'rx[^0-9-]*-?[0-9]+\.[0-9]+' | grep -oE -- '-?[0-9]+\.[0-9]+' | head -1)
-fi
-[ -z "$RX" ] && RX=$(ubus call pon status 2>/dev/null | jsonfilter -e '@.rx_power' 2>/dev/null)
+# zte-ponctl status: "Optical DDM ...: RX=-21.43 dBm TX=..."
+RX=$(zte-ponctl status 2>/dev/null | grep -oE 'RX=-?[0-9]+\.[0-9]+' | head -1 | cut -d= -f2)
 echo "$(date +%s) ${TEMP:-na} ${RX:-na}" >> "$LOG"
 tail -n 576 "$LOG" > "$LOG.tmp" 2>/dev/null && mv "$LOG.tmp" "$LOG"

@@ -55,15 +55,31 @@ jobs:
           git checkout -q FETCH_HEAD
           git rev-parse HEAD
 
-      - name: Extra LuCI packages (non-fatal)
+      - name: Extra LuCI packages (pinned, fail on error)
+        env:
+          EASYTIER_LUCI_SHA: 9c51d3f8d2bfcefd039f2ff2354c6a7674293a06
+          EASYTIER_VERSION: v2.6.4
+          EASYTIER_ZIP_SHA256: f533ec25a7ea714e09f645615012200278058525795cc3bb690ff011aec1a70f
         run: |
           cd zwrt/package
-          git clone -q --depth 1 https://github.com/EasyTier/luci-app-easytier.git luci-app-easytier || true
-          for d in luci-app-easytier; do
-            [ -d "$d/.git" ] && echo "$d $(git -C $d rev-parse HEAD)" >> ../../extra-packages.txt || echo "$d CLONE-FAILED" >> ../../extra-packages.txt
-          done
-          cat ../../extra-packages.txt
-          cp -rv ../../packages/* . || true
+          git clone -q https://github.com/EasyTier/luci-app-easytier.git luci-app-easytier
+          git -C luci-app-easytier checkout -q "$EASYTIER_LUCI_SHA"
+          echo "luci-app-easytier $EASYTIER_LUCI_SHA" >> ../../extra-packages.txt
+          cp -rv ../../packages/* .
+          cd ../..
+          # EasyTier core/web/cli binaries (aarch64 static) baked into files/
+          curl -fsSL --max-time 300 -o /tmp/easytier.zip \
+            "https://github.com/EasyTier/EasyTier/releases/download/$EASYTIER_VERSION/easytier-linux-aarch64-$EASYTIER_VERSION.zip"
+          echo "$EASYTIER_ZIP_SHA256  /tmp/easytier.zip" | sha256sum -c -
+          mkdir -p zwrt/files/usr/bin
+          unzip -o -j /tmp/easytier.zip \
+            'easytier-linux-aarch64/easytier-core' \
+            'easytier-linux-aarch64/easytier-web' \
+            'easytier-linux-aarch64/easytier-cli' -d zwrt/files/usr/bin/
+          chmod +x zwrt/files/usr/bin/easytier-*
+          ls -la zwrt/files/usr/bin/easytier-*
+          echo "easytier-core $EASYTIER_VERSION aarch64 sha256=$EASYTIER_ZIP_SHA256" >> extra-packages.txt
+          cat extra-packages.txt
 
       - name: Feeds
         working-directory: zwrt
@@ -74,7 +90,7 @@ jobs:
 
       - name: Configure G7615AV5 from seed
         run: |
-          cp -rv files zwrt/files
+          mkdir -p zwrt/files && cp -rv files/. zwrt/files/
           chmod +x zwrt/files/usr/bin/* zwrt/files/etc/uci-defaults/* zwrt/files/etc/init.d/*
           cp seed.config zwrt/.config
           cd zwrt && make defconfig
@@ -85,6 +101,9 @@ jobs:
             grep -q "^$p=y" zwrt/.config || echo "$p" >> missing-packages.txt
           done
           echo "=== missing/dropped packages ==="; cat missing-packages.txt
+          if [ -s missing-packages.txt ]; then
+            echo "ERROR: seed packages dropped by defconfig (see above)"; exit 1
+          fi
 
       - name: Download sources
         working-directory: zwrt
