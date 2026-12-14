@@ -22,7 +22,7 @@ return view.extend({
 			E('h2', {}, 'WireGuard'),
 			E('p', {}, ifaces.length
 				? '已配置 WireGuard 接口：' + ifaces.map(function (s) { return s['.name']; }).join(', ') +
-					'。在「网络 → 接口」中编辑对端与密钥。'
+					'。在「网络 → 接口」中编辑对端与密钥。状态统一在此页查看。'
 				: '尚未配置 WireGuard 接口。点「新建 WireGuard 接口」直达接口创建页，协议选 WireGuard 后生成密钥并添加对端。'),
 			E('div', { 'class': 'cbi-page-actions' }, [
 				E('a', {

@@ -1,0 +1,12 @@
+#!/bin/sh
+# Health history sample -> overlay, 30min cron, capped 336 lines (7 days).
+# Fields: epoch temp_c rx_dbm load1 overlay_pct flow_hw flow_sw
+LOG=/overlay/av5-health-history.log
+TEMP=$(awk '{printf "%.1f", $1/1000}' /sys/class/thermal/thermal_zone0/temp 2>/dev/null)
+RX=$(zte-ponctl status 2>/dev/null | grep -oE 'RX=-?[0-9]+\.[0-9]+' | head -1 | cut -d= -f2)
+LOAD=$(cut -d' ' -f1 /proc/loadavg)
+PCT=$(df /overlay | tail -1 | awk '{gsub(/%/,"",$5); print $5}')
+HW=$(sed -n 's/.* hw=\([0-9]*\).*/\1/p' /proc/net/nf_flowtable_summary 2>/dev/null)
+SW=$(sed -n 's/.* sw=\([0-9]*\).*/\1/p' /proc/net/nf_flowtable_summary 2>/dev/null)
+echo "$(date +%s) ${TEMP:-na} ${RX:-na} ${LOAD:-na} ${PCT:-na} ${HW:-na} ${SW:-na}" >> "$LOG"
+tail -n 336 "$LOG" > "$LOG.tmp" 2>/dev/null && mv "$LOG.tmp" "$LOG"

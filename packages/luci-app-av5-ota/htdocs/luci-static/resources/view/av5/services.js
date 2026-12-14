@@ -5,6 +5,8 @@
 // System services without upstream LuCI pages. All default-off except
 // cpufreq (system frequency scaling base service, kept on).
 var SERVICES = [
+	{ name: 'nlbwmon', title: 'nlbwmon 流量统计', desc: '默认关（不写 overlay）。启动后概览流量卡片有数据。' },
+	{ name: 'pon-auto', title: 'pon-auto PON 看护', desc: '注册看护：默认手动模式仅限频重注册；轮询开关在首次开机引导页。' },
 	{ name: 'client-limits', title: 'client-limits 家长控制', desc: 'ZTE 客户端限速/家长控制后端，与 eqos 分工：eqos 按 IP 限速，client-limits 按客户端管理。默认关。' },
 	{ name: 'radius', title: 'radius', desc: 'hostapd RADIUS 认证后端，无业务配置时不需要。默认关。' },
 	{ name: 'wsdd2', title: 'wsdd2', desc: 'SMB 网络发现（Windows 资源管理器可见），随 ksmbd 使用时再开。默认关。' }

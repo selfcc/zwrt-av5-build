@@ -5,7 +5,12 @@ echo "uptime: $(cut -d. -f1 /proc/uptime)s load: $(cut -d' ' -f1-3 /proc/loadavg
 echo "pon: mode=$(uci -q get pon.main.mode) state=$(zte-ponctl status 2>/dev/null | grep -o 'O[0-9]' | head -1) $(zte-ponctl status 2>/dev/null | grep -oE 'RX=-?[0-9]+\.[0-9]+ dBm' | head -1) pon-auto: $(cat /tmp/pon-auto.state 2>/dev/null || echo n/a)"
 echo "wan: device=$(uci -q get network.wan.device) proto=$(uci -q get network.wan.proto) addr=$(ip -4 -o addr show dev pppoe-wan 2>/dev/null | awk '{print $4}')"
 echo "wifi: $(iwinfo 2>/dev/null | grep ESSID | tr '\n' ' ')"
-echo "tailscale: $(/usr/sbin/tailscale ip -4 2>/dev/null || echo not-logged-in)"
+echo "tailscale: $(/usr/sbin/tailscale ip -4 2>/dev/null || echo not-logged-in) $(/usr/sbin/tailscale ip -6 2>/dev/null)"
+echo "pon-policy: poll=$(uci -q get av5.pon.poll_enabled) manual=$(uci -q get av5.pon.manual) locked=$(uci -q get av5.pon.locked_mode)"
+echo "offload: $(cat /proc/net/nf_flowtable_summary 2>/dev/null || echo n/a)"
+NTPST=$(ntpq -n -c rv 2>/dev/null | grep -o 'stratum=[0-9]*' | head -1)
+echo "ntp: ${NTPST:-sync-pending} servers=$(uci -q get system.ntp.server)"
+[ -f /overlay/av5-ota-pending ] && echo "ota-pending: $(cat /overlay/av5-ota-pending)"
 echo "overlay: $(df -h /overlay | tail -1 | awk '{print $3" used, "$4" free"}')"
 echo "temp: $(awk '{printf "%.1fC", $1/1000}' /sys/class/thermal/thermal_zone0/temp 2>/dev/null)"
 echo "time: $(date '+%Y-%m-%d %H:%M:%S %Z')"

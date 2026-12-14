@@ -7,27 +7,39 @@
 // All fields optional; saving applies UCI only, reboot/apply via LuCI.
 return view.extend({
 	handleSaveApply: function (ev, mode) {
-		return uci.load('av5').then(function () {
+		return Promise.all([uci.load('av5'), uci.load('pon')]).then(function () {
 			uci.set('av5', 'setup', 'pending', '0');
+			/* manual mode choice wins over polling */
+			if (uci.get('av5', 'pon', 'poll_enabled') !== '1')
+				uci.set('av5', 'pon', 'manual', '1');
 			return uci.save();
 		}).then(function () {
 			return L.ui.changes.apply(mode === '0');
 		});
 	},
 	load: function () {
-		return Promise.all([uci.load('pon'), uci.load('network'), uci.load('wireless')]);
+		return Promise.all([uci.load('pon'), uci.load('network'), uci.load('wireless'), uci.load('av5')]);
 	},
 	render: function () {
 		var m, s, o;
 		m = new form.Map('pon', 'AV5 首次开机引导',
 			'按序填写：1) PON 模式与 LOID/SN 2) 宽带账号 3) WiFi。' +
-			'保存并应用后设备自动注册拨号；PON 模式默认 GPON，注册不了会自动轮询其他模式。');
+			'保存并应用后设备自动注册拨号；PON 默认 GPON 手动切换，自动轮询为可选开关（默认关），手动选择优先。');
 
 		s = m.section(form.NamedSection, 'main', 'pon', '1. PON / LOID');
 		o = s.option(form.ListValue, 'mode', 'PON 模式');
 		o.value('gpon', 'GPON（默认）');
 		o.value('xgpon', 'XG-PON');
 		o.value('epon', '10G-EPON');
+		o = s.option(form.Flag, 'poll_enabled', 'PON 自动轮询（默认关）',
+			'开启后注册不了会按 GPON→XG-PON→10G-EPON 轮询并锁定匹配模式；手动选模式优先。');
+		o.cfgvalue = function () {
+			return uci.get('av5', 'pon', 'poll_enabled') === '1' ? '1' : '0';
+		};
+		o.write = function (section_id, value) {
+			uci.set('av5', 'pon', 'poll_enabled', value);
+			if (value === '1') uci.set('av5', 'pon', 'manual', '0');
+		};
 		o = s.option(form.Value, 'loid', 'LOID');
 		o.rmempty = true;
 		o = s.option(form.Value, 'serial_number', '序列号 SN（克隆旧猫时填）');

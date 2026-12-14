@@ -17,4 +17,6 @@ cp easytier-linux-aarch64/easytier-core easytier-linux-aarch64/easytier-cli /usr
 chmod +x /usr/bin/easytier-core /usr/bin/easytier-cli
 rm -rf /tmp/easytier-linux-aarch64 "$TMP"
 /usr/bin/easytier-core --version
-echo "installed to overlay; service remains default-off"
+[ -x /etc/init.d/easytier ] && /etc/init.d/easytier disable
+uci -q set easytier.@easytier[0].enabled='0' && uci -q commit easytier
+echo "installed to overlay (core+cli, no web); service remains default-off"

@@ -4,6 +4,15 @@
 # Hardware truth: WAN is PPPoE on pon.41 (GPON VLAN 41). Never touches
 # PPPoE credentials or wireless config.
 
+# --- board.json self-heal: a retained /etc/board.json without a network
+# section blanks LuCI port status; drop it so /tmp/board.json (generated
+# at boot with lan1-4) is used. board.json is not in sysupgrade keep.d
+# (verified on device), this covers config-restore paths. ---
+if [ -f /etc/board.json ] && ! grep -q '"network"' /etc/board.json; then
+	rm -f /etc/board.json
+	logger -t av5-netfix "removed stale /etc/board.json (no network section)"
+fi
+
 # --- pon.41 VLAN device section ---
 found=""
 for s in $(uci -q show network | sed -n "s/^network\.\(@device\[[0-9]*\]\)=device$/\1/p"); do

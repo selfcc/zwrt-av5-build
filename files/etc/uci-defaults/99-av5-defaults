@@ -17,7 +17,9 @@ MARKER=/etc/av5-defaults-applied
 sed -i '/pon-auto\.sh/d' /etc/rc.local 2>/dev/null
 /etc/init.d/pon-auto start 2>/dev/null
 
-# --- tailscale: feed package init/config (state /etc/tailscale/tailscaled.state) ---
+# --- tailscale: feed package init/config (state /etc/tailscale/tailscaled.state)
+# START 80 -> 30: right after network/firewall, earlier tailnet join ---
+sed -i 's/^START=80$/START=30/' /etc/init.d/tailscale 2>/dev/null
 /etc/init.d/tailscale enable 2>/dev/null
 
 # dropbear listen on all interfaces (not LAN only) so tailnet SSH works
@@ -44,6 +46,8 @@ done
 touch /etc/crontabs/root
 grep -q 'av5-optical-sample' /etc/crontabs/root || \
 	echo '*/5 * * * * /usr/bin/av5-optical-sample' >> /etc/crontabs/root
+grep -q 'av5-health-sample' /etc/crontabs/root || \
+	echo '*/30 * * * * /usr/bin/av5-health-sample' >> /etc/crontabs/root
 grep -q 'av5-autobackup' /etc/crontabs/root || \
 	echo '30 4 * * 0 /usr/bin/av5-autobackup' >> /etc/crontabs/root
 grep -q 'av5-system.log' /etc/crontabs/root || \
@@ -53,13 +57,16 @@ grep -q 'av5-system.log' /etc/crontabs/root || \
 uci -q set system.ntp.enabled='1'
 uci -q set system.ntp.enable_server='0'
 uci -q commit system
+# sysntpd START 98 -> 30: sync early so log timestamps converge sooner;
+# domestic NTP sources ship upstream (tencent/aliyun/ntsc/cn.ntp.org.cn)
+sed -i 's/^START=98$/START=30/' /etc/init.d/sysntpd 2>/dev/null
 /etc/init.d/sysntpd enable 2>/dev/null
 
 # --- default-off policy (every run: first boot + each sysupgrade) ---
-# nlbwmon traffic monitor stays ON per Rui's list; cpufreq stays ON
-# (system frequency scaling base service).
+# nlbwmon traffic monitor default OFF (was writing overlay); enable in
+# AV5 services page (sets av5.traffic.enabled=1). cpufreq stays ON.
 for s in adblock miniupnpd https-dns-proxy zerotier easytier mwan3 ksmbd \
-	ddns sqm sqm-npu autoreboot eqos wifi_schedule zte-iptv \
+	nlbwmon ddns sqm sqm-npu autoreboot eqos wifi_schedule zte-iptv \
 	zte-iptv-msd zte-iptv-omcproxy radius wsdd2 etherwake client-limits; do
 	chmod +x "/etc/init.d/$s" 2>/dev/null; [ -x "/etc/init.d/$s" ] && "/etc/init.d/$s" disable 2>/dev/null
 done
@@ -102,7 +109,7 @@ uci -q set upnpd.config.secure_mode='1'
 uci -q set upnpd.config.force_forwarding='0'
 uci -q commit upnpd
 
-# nlbwmon database persist on overlay (was RAM, lost on reboot)
+# nlbwmon database on overlay when enabled (service default-off above)
 mkdir -p /overlay/nlbwmon
 uci -q set nlbwmon.@nlbwmon[0].database_directory='/overlay/nlbwmon'
 uci -q commit nlbwmon
@@ -139,19 +146,28 @@ for s in $(uci -q show fstab | sed -n "s/^fstab\.\(@mount\[[0-9]*\]\)=mount$/\1/
 	fi
 done
 
-# guest WiFi template: disabled SSID + isolated subnet (create once)
+# guest WiFi: isolated subnet + dual-band disabled SSID av5-guest.
+# Idempotent per part (retained config may have network but no ifaces).
 if ! uci -q get network.guest >/dev/null; then
 	uci set network.guest=interface
 	uci set network.guest.proto=static
 	uci set network.guest.ipaddr=192.168.2.1
 	uci set network.guest.netmask=255.255.255.0
 	uci commit network
+fi
+if ! uci -q get dhcp.guest >/dev/null; then
 	uci set dhcp.guest=dhcp
 	uci set dhcp.guest.interface=guest
 	uci set dhcp.guest.start=100
 	uci set dhcp.guest.limit=150
 	uci set dhcp.guest.leasetime=12h
 	uci commit dhcp
+fi
+gz=""
+for z in $(uci -q show firewall | sed -n "s/^firewall\.\(@zone\[[0-9]*\]\)=zone$/\1/p"); do
+	[ "$(uci -q get "firewall.$z.name")" = "guest" ] && gz="$z"
+done
+if [ -z "$gz" ]; then
 	gz=$(uci add firewall zone)
 	uci set "firewall.$gz.name=guest"
 	uci set "firewall.$gz.input=REJECT"
@@ -170,19 +186,26 @@ if ! uci -q get network.guest >/dev/null; then
 		uci set "firewall.$gr.target=ACCEPT"
 	done
 	uci commit firewall
-	for radio in radio0 radio1; do
-		uci -q get "wireless.$radio" >/dev/null || continue
+fi
+for radio in radio0 radio1; do
+	uci -q get "wireless.$radio" >/dev/null || continue
+	if ! uci -q get "wireless.guest_$radio" >/dev/null; then
 		uci set "wireless.guest_$radio=wifi-iface"
 		uci set "wireless.guest_$radio.device=$radio"
 		uci set "wireless.guest_$radio.mode=ap"
 		uci set "wireless.guest_$radio.network=guest"
-		uci set "wireless.guest_$radio.ssid=alone-guest"
+		uci set "wireless.guest_$radio.ssid=av5-guest"
 		uci set "wireless.guest_$radio.encryption=none"
 		uci set "wireless.guest_$radio.isolate=1"
 		uci set "wireless.guest_$radio.disabled=1"
-	done
-	uci commit wireless
-fi
+	elif [ "$(uci -q get "wireless.guest_$radio.disabled")" = "1" ] && \
+	     [ -z "$(uci -q get "wireless.guest_$radio.key")" ] && \
+	     [ "$(uci -q get "wireless.guest_$radio.ssid")" != "av5-guest" ]; then
+		# untouched factory template: adopt final guest SSID name
+		uci set "wireless.guest_$radio.ssid=av5-guest"
+	fi
+done
+uci commit wireless
 
 # PON LED netdev trigger (lan1-4 already shipped; net/wlan devs are dynamic)
 if ! uci -q get system.led_pon >/dev/null; then
@@ -213,9 +236,9 @@ uci -q set usteer.@usteer[0].enabled='0' && uci -q commit usteer
 
 # --- first-boot defaults only (marker gated) ---
 if [ ! -f "$MARKER" ]; then
-	# PON mode default GPON on factory reset (rom default xgpon fails on
-	# this GPON line); pon-auto polls xgpon/epon if GPON cannot reach O5
-	# and locks the working mode. serial/loid never written here.
+	# PON default GPON + manual switching; polling is an opt-in switch
+	# (av5.pon.poll_enabled, default 0), manual choice always wins,
+	# matched mode locks persisted. serial/loid never written here.
 	uci -q set pon.main.mode='gpon' && uci -q commit pon
 
 	# LAN DHCP on (v4+v6+RA)
@@ -236,28 +259,64 @@ if [ ! -f "$MARKER" ]; then
 	uci -q set system.@system[0].log_size='256'
 	uci -q commit system
 
-	# factory generic SSID (open) until wizard sets WiFi password;
-	# retained-config upgrades never reach here (marker survives)
+	# factory SSIDs only when unconfigured (empty/rom-default SSID and no
+	# key): a retained, configured SSID is never overwritten. Open until
+	# wizard sets a password. radio band decides 2.4g/5g suffix.
+	configured=0
 	for radio in radio0 radio1; do
 		uci -q get "wireless.default_$radio" >/dev/null || continue
-		uci -q set "wireless.default_$radio.ssid=AV5-Setup"
+		ssid=$(uci -q get "wireless.default_$radio.ssid")
+		key=$(uci -q get "wireless.default_$radio.key")
+		case "$ssid" in
+		""|OpenWrt|OpenWrt-*|AV5-Setup|av5-2.4g|av5-5g) ;;
+		*) configured=1; continue ;;
+		esac
+		[ -n "$key" ] && { configured=1; continue; }
+		if [ "$(uci -q get "wireless.$radio.band")" = "5g" ]; then
+			uci -q set "wireless.default_$radio.ssid=av5-5g"
+		else
+			uci -q set "wireless.default_$radio.ssid=av5-2.4g"
+		fi
 		uci -q set "wireless.default_$radio.encryption=none"
 		uci -q delete "wireless.default_$radio.key"
 	done
 	uci -q commit wireless
+	# setup pending only for a truly unconfigured device: retained config
+	# (custom SSID/key or PPPoE username) clears the wizard marker
+	pppoe_user=$(uci -q get network.wan.username)
 	uci -q set av5.setup=setup
-	uci -q set av5.setup.pending='1'
+	if [ "$configured" = "1" ] || [ -n "$pppoe_user" ]; then
+		uci -q set av5.setup.pending='0'
+	else
+		uci -q set av5.setup.pending='1'
+	fi
 	uci -q commit av5
 
 	touch "$MARKER"
 fi
 
+# retained-config upgrades: marker survives, but a stale pending=1 on an
+# already-configured device (custom SSID/key or PPPoE user) self-clears
+if [ "$(uci -q get av5.setup.pending)" = "1" ]; then
+	cfg=0
+	[ -n "$(uci -q get network.wan.username)" ] && cfg=1
+	for radio in radio0 radio1; do
+		ssid=$(uci -q get "wireless.default_$radio.ssid")
+		case "$ssid" in
+		""|OpenWrt|OpenWrt-*|AV5-Setup|av5-2.4g|av5-5g) ;;
+		*) cfg=1 ;;
+		esac
+		[ -n "$(uci -q get "wireless.default_$radio.key")" ] && cfg=1
+	done
+	[ "$cfg" = "1" ] && { uci -q set av5.setup.pending='0'; uci -q commit av5; }
+fi
+
 # config version + migration (idempotent; bump on schema changes)
 CV=$(uci -q get av5.config.version || echo 0)
-if [ "$CV" -lt 3 ] 2>/dev/null; then
+if [ "$CV" -lt 4 ] 2>/dev/null; then
 	/usr/bin/av5-netfix
 	uci -q set av5.config=config
-	uci -q set av5.config.version='3'
+	uci -q set av5.config.version='4'
 	uci -q commit av5
 fi
 

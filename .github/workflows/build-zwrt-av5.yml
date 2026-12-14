@@ -1,9 +1,6 @@
 name: build-zwrt-av5
 
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/build-zwrt-av5.yml', 'seed.config', 'files/**', 'packages/**']
   workflow_dispatch:
 
 concurrency:
@@ -16,7 +13,7 @@ permissions:
 env:
   UPSTREAM: https://github.com/fxfall/ZWRT.git
   UPSTREAM_SHA: 272deb42d7e4c98a90f74d7a5976c7e136acebef
-  VERSION: v20261214.4
+  VERSION: v20261214.5
 
 jobs:
   build:
@@ -68,18 +65,13 @@ jobs:
           find luci-app-easytier -path "*/etc/init.d/*" -type f -exec chmod +x {} +
           echo "luci-app-easytier $EASYTIER_LUCI_SHA" >> ../../extra-packages.txt
           cp -rv ../../packages/* .
+          # EasyTier: entry only. Core+cli (no web) downloaded on demand by
+          # av5-easytier-download with pinned sha256; drop webconsole entry.
+          sed -i '/webconsole/d' luci-app-easytier/luci-app-easytier/luasrc/controller/easytier.lua
+          rm -f luci-app-easytier/luci-app-easytier/luasrc/view/easytier/easytier_web.htm
           cd ../..
-          # EasyTier core/cli binaries baked in (no web) (final: all baked)
-          curl -fsSL --max-time 300 -o /tmp/easytier.zip \
-            "https://github.com/EasyTier/EasyTier/releases/download/$EASYTIER_VERSION/easytier-linux-aarch64-$EASYTIER_VERSION.zip"
-          echo "$EASYTIER_ZIP_SHA256  /tmp/easytier.zip" | sha256sum -c -
-          mkdir -p zwrt/files/usr/bin
-          unzip -o -j /tmp/easytier.zip \
-            'easytier-linux-aarch64/easytier-core' \
-            'easytier-linux-aarch64/easytier-cli' -d zwrt/files/usr/bin/
-          chmod +x zwrt/files/usr/bin/easytier-*
-          ls -la zwrt/files/usr/bin/easytier-*
-          echo "easytier-core $EASYTIER_VERSION aarch64 sha256=$EASYTIER_ZIP_SHA256" >> extra-packages.txt
+          echo "easytier core: on-demand download (not baked)" >> extra-packages.txt
+          echo "zerotier core+luci: on-demand apk download (not baked)" >> extra-packages.txt
           cat extra-packages.txt
 
       - name: Feeds
@@ -105,6 +97,12 @@ jobs:
           if [ -s missing-packages.txt ]; then
             echo "ERROR: seed packages dropped by defconfig (see above)"; exit 1
           fi
+          # entry-only invariant: no ET/ZT core baked into the image
+          grep -q '^CONFIG_PACKAGE_zerotier=y' zwrt/.config && { echo "ERROR zerotier baked"; exit 1; } || true
+          grep -q '^CONFIG_PACKAGE_luci-app-zerotier=y' zwrt/.config && { echo "ERROR luci-app-zerotier baked"; exit 1; } || true
+          test ! -e zwrt/files/usr/bin/easytier-core || { echo "ERROR easytier-core baked"; exit 1; }
+          test ! -e zwrt/files/usr/bin/zerotier-one || { echo "ERROR zerotier-one baked"; exit 1; }
+          grep -rqi 'alone' zwrt/files packages seed.config && { echo "ERROR personal SSID in seed"; exit 1; } || true
 
       - name: Download sources
         working-directory: zwrt

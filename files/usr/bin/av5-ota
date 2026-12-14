@@ -32,6 +32,12 @@ jget() { jsonfilter -i "$TMP/version.json" -e "@.$1" 2>/dev/null; }
 
 case "$1" in
 check)
+	# post-upgrade self-check marker from previous OTA
+	if [ -f /overlay/av5-ota-pending ]; then
+		echo "ota-pending: $(cat /overlay/av5-ota-pending)"
+		echo "hint: if the new firmware misbehaves, restore the pre-upgrade"
+		echo "backup in AV5 OTA page (one-click restore) or sysupgrade -r."
+	fi
 	fetch_json || { echo "ERROR fetch version.json failed (direct+mirrors)"; exit 1; }
 	echo "current=$(cat /etc/av5-version 2>/dev/null || echo unknown)"
 	echo "latest=$(jget version)"
@@ -45,10 +51,15 @@ upgrade)
 	echo "downloading $URL"
 	fetch "$URL" "$TMP/sysupgrade.bin" 900 || { echo "ERROR download failed"; exit 1; }
 	echo "$SHA  $TMP/sysupgrade.bin" | sha256sum -c - || { echo "ERROR sha256 mismatch, abort"; exit 1; }
+	# pre-flash image validation (no true signature by design: HTTPS+sha256)
+	sysupgrade -T "$TMP/sysupgrade.bin" || { echo "ERROR image test failed, abort (not flashed)"; exit 1; }
+	echo "image test ok"
 	mkdir -p /overlay/av5-backups
 	sysupgrade -b "/overlay/av5-backups/config-$(date +%Y%m%d%H%M%S).tar.gz" || true
 	ls -t /overlay/av5-backups/config-*.tar.gz 2>/dev/null | tail -n +5 | xargs -r rm -f
-	echo "sha256 ok, flashing (keep config)..."
+	echo "from=$(cat /etc/av5-version) to=$(jget version) at=$(date '+%Y-%m-%d %H:%M:%S')" \
+		> /overlay/av5-ota-pending
+	echo "sha256+image test ok, flashing (keep config)..."
 	exec sysupgrade "$TMP/sysupgrade.bin"
 	;;
 *) echo "usage: av5-ota check|upgrade"; exit 1 ;;

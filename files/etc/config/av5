@@ -3,3 +3,8 @@ config autobackup 'autobackup'
 
 config ota 'ota'
 	option repo 'selfcc/zwrt-av5-build'
+
+config pon 'pon'
+	option poll_enabled '0'
+	option manual '0'
+	option locked_mode ''

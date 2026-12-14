@@ -5,6 +5,14 @@ STOP=89
 
 start() {
 	/usr/bin/av5-netfix
+	# default-off: entry-only cores and traffic monitor stay off unless
+	# explicitly enabled in UCI (package postinst may enable init links)
+	[ "$(uci -q get easytier.@easytier[0].enabled)" = "1" ] || \
+		/etc/init.d/easytier disable 2>/dev/null
+	[ "$(uci -q get zerotier.global.enabled)" = "1" ] || \
+		/etc/init.d/zerotier disable 2>/dev/null
+	[ "$(uci -q get av5.traffic.enabled)" = "1" ] || \
+		/etc/init.d/nlbwmon disable 2>/dev/null
 }
 
 boot() {

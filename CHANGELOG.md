@@ -1,5 +1,26 @@
 # Changelog
 
+## v20261214.5 (2026-12-14) - next batch: 23 items + Tailscale page
+- WiFi factory SSIDs av5-2.4g/av5-5g/av5-guest only when unconfigured;
+  retained config never overwritten; stale setup pending self-clears
+- EasyTier/ZeroTier entry-only: cores downloaded on demand (ET core+cli
+  no web, sha256 pinned + mirrors; ZT core + upstream LuCI page via apk
+  signed repo), default-off; self-written ZeroTier page removed
+- WireGuard status menu entry removed, VPN page is the single entry
+- PON default GPON manual; polling opt-in switch (default off), matched
+  mode lock persisted, manual choice wins
+- guest WiFi dual-band template completed (isolated, default off) + QR page
+- online hosts page: per-MAC remarks synced to DHCP host name, brand guess
+- health page: flowtable hw/sw offload counters, 30min history curve (7d)
+- OTA: pre-flash image test, pending marker + rollback hint, backup
+  create/list/one-click restore; HTTPS+sha256 (no true signature)
+- board.json self-heal (port status), back-to-top inner-scroll fix,
+  mobile sticky header, tailscale/sysntpd start earlier (S30),
+  nlbwmon default off, easytier/zerotier init default-off enforced
+- Tailscale page: IPv4+IPv6, small 3-col buttons, logged-in greys
+  start/login, two-line device cards, detail modal below online status
+- workflow: manual dispatch only
+
 ## v20261214.4 (2026-12-14) - easytier init exec bit + release empty-asset fix
 
 ## v20261214.3 (2026-12-14) - defect-fix release, not yet flashed

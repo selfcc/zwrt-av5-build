@@ -1,0 +1,20 @@
+#!/bin/sh
+# Config backup / one-click restore. Usage: av5-backup list|create|restore-latest
+# Restore uses sysupgrade -r (config only, no firmware flash, no reboot).
+DIR=/overlay/av5-backups
+mkdir -p "$DIR"
+case "$1" in
+list) ls -t "$DIR"/config-*.tar.gz 2>/dev/null; echo "(end of list)" ;;
+create)
+  f="$DIR/config-$(date +%Y%m%d%H%M%S).tar.gz"
+  sysupgrade -b "$f" || exit 1
+  ls -t "$DIR"/config-*.tar.gz 2>/dev/null | tail -n +5 | xargs -r rm -f
+  echo "created $f" ;;
+restore-latest)
+  f=$(ls -t "$DIR"/config-*.tar.gz 2>/dev/null | head -1)
+  [ -n "$f" ] || { echo "no backup found"; exit 1; }
+  echo "restoring $f (config only; reboot to apply fully)"
+  sysupgrade -r "$f" || exit 1
+  echo "restore done; please reboot" ;;
+*) echo "usage: av5-backup list|create|restore-latest"; exit 1 ;;
+esac

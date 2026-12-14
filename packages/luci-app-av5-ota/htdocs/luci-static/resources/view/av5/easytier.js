@@ -27,8 +27,8 @@ return view.extend({
 		}
 
 		return E('div', {}, [
-			E('h2', {}, 'EasyTier'),
-			E('p', {}, '核心已固化进固件（含 easytier-cli，不含 web），「下载核心」可更新到 overlay。' +
+			E('h2', {}, 'EasyTier 下载核心'),
+			E('p', {}, '固件只留入口，核心+cli（不含 web）点「下载核心」验哈希装到 overlay。配置在 VPN 菜单 EasyTier 上游页。' +
 				'当前配置：' + (enabled ? '已启用' : '未启用（默认关）') +
 				'。网络名称/密钥等参数在配置文件 easytier 中设置后启动。'),
 			E('div', { 'class': 'cbi-page-actions' }, [

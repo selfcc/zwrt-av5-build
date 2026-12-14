@@ -33,6 +33,13 @@ return view.extend({
 				out.textContent = '自动备份已' + (backupBox.checked ? '开启（每周日 04:30，保留最近 4 份）' : '关闭');
 			});
 		});
+		var backupOut = E('pre', { 'style': 'white-space:pre-wrap;font-size:13px' }, '');
+		function backup(args, label) {
+			backupOut.textContent = label + '...';
+			fs.exec('/usr/bin/av5-backup', args).then(function (r) {
+				backupOut.textContent = ((r.stdout || '') + (r.stderr || '')).trim();
+			}).catch(function (e) { backupOut.textContent = String(e); });
+		}
 		function run(args, label) {
 			out.textContent = label + '...';
 			return fs.exec('/usr/bin/av5-ota', args).then(function (r) {
@@ -66,6 +73,35 @@ return view.extend({
 				}, '下载并升级')
 			]),
 			out,
+			E('h3', {}, '配置备份与一键恢复'),
+			E('p', { 'style': 'font-size:13px' },
+				'刷机前自动备份到 /overlay/av5-backups（保留最近 4 份）。' +
+				'升级异常时一键恢复最近备份（仅配置，恢复后重启生效）；' +
+				'下载/上传备份文件在系统「备份与更新」页。单分区无真回滚，' +
+				'刷前校验 sha256 与镜像测试，坏包拦截不刷。'),
+			E('div', { 'class': 'cbi-page-actions' }, [
+				E('button', { 'class': 'btn cbi-button-action',
+					'click': function () { backup(['create'], '备份中'); } }, '立即备份'),
+				' ',
+				E('button', { 'class': 'btn',
+					'click': function () { backup(['list'], '查询中'); } }, '备份列表'),
+				' ',
+				E('button', { 'class': 'btn cbi-button-negative', 'click': function () {
+					ui.showModal('一键恢复', [
+						E('p', {}, '将恢复最近一份配置备份，当前配置会被覆盖。确定？'),
+						E('div', { 'class': 'right' }, [
+							E('button', { 'class': 'btn', 'click': ui.hideModal }, '取消'),
+							' ',
+							E('button', { 'class': 'btn cbi-button-negative',
+								'click': function () { ui.hideModal();
+									backup(['restore-latest'], '恢复中'); } }, '确定恢复')
+						])
+					]);
+				} }, '一键恢复最近备份'),
+				' ',
+				E('a', { 'class': 'btn', 'href': L.url('admin/system/flash') }, '备份与更新页')
+			]),
+			backupOut,
 			E('h3', {}, '配置自动备份'),
 			E('p', {}, [backupBox, ' 每周自动备份配置到 /overlay/av5-backups（保留最近 4 份）']),
 			E('h3', {}, '温度 / 光功率（内存采样，重启清零）'),
