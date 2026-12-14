@@ -23,14 +23,14 @@ return view.extend({
 	render: function () {
 		var m, s, o;
 		m = new form.Map('pon', 'AV5 首次开机引导',
-			'按序填写：1) PON 模式与 LOID/SN 2) 宽带账号 3) WiFi。' +
-			'保存并应用后设备自动注册拨号；PON 默认 GPON 手动切换，自动轮询为可选开关（默认关），手动选择优先。');
+			'三步完成：① PON 模式与 LOID/SN（运营商开通信息）② 宽带账号密码 ③ WiFi 名称与密码。' +
+			'保存并应用后自动注册拨号。出厂 WiFi 为 av5-2.4g / av5-5g（开放），请在第 3 步改名并设密码；访客网在「网络 → 访客 WiFi」单独开启。PON 默认 GPON 手动切换，自动轮询可选（默认关），手动选择优先。');
 
 		s = m.section(form.NamedSection, 'main', 'pon', '1. PON / LOID');
 		o = s.option(form.ListValue, 'mode', 'PON 模式');
-		o.value('gpon', 'GPON（默认）');
-		o.value('xgpon', 'XG-PON');
-		o.value('epon', '10G-EPON');
+		o.value('gpon', 'GPON（默认，家宽常用）');
+		o.value('xgpon', 'XG-PON（万兆光猫线路）');
+		o.value('epon', '10G-EPON（电信 EPON 线路）');
 		o = s.option(form.Flag, 'poll_enabled', 'PON 自动轮询（默认关）',
 			'开启后注册不了会按 GPON→XG-PON→10G-EPON 轮询并锁定匹配模式；手动选模式优先。');
 		o.cfgvalue = function () {

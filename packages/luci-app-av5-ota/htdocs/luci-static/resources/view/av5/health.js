@@ -44,10 +44,20 @@ return view.extend({
 		window.setTimeout(draw, 50);
 		var remarked = uci.sections('av5', 'host').filter(function (s) { return s.name; })
 			.map(function (s) { return s.name + ' (' + s.mac + ')'; }).join('、');
+		var cards = ((data[0].stdout || '') + (data[0].stderr || '')).trim()
+			.split('\n').filter(Boolean).map(function (line) {
+				var i = line.indexOf(':');
+				var k = i > 0 ? line.slice(0, i) : '';
+				var v = i > 0 ? line.slice(i + 1).trim() : line;
+				return E('div', { 'style': 'border:1px solid rgba(128,128,128,.35);' +
+					'border-radius:12px;padding:10px 12px;font-size:13px;word-break:break-all' }, [
+					E('div', { 'style': 'opacity:.65;font-size:12px' }, k),
+					E('div', { 'style': 'font-weight:600;margin-top:2px' }, v)
+				]);
+			});
 		return E('div', {}, [
 			E('h2', {}, 'AV5 健康自检'),
-			E('pre', { 'style': 'white-space:pre-wrap;font-size:13px' },
-				((data[0].stdout || '') + (data[0].stderr || '')).trim()),
+			E('div', { 'style': 'display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px' }, cards),
 			E('h3', {}, '历史曲线（30 分钟采样，保留 7 天）'),
 			E('p', { 'style': 'font-size:13px' },
 				'橙：CPU 温度 °C　蓝：光功率 RX dBm　样本 ' + pts.length + ' 条'),

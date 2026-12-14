@@ -61,10 +61,18 @@ return view.extend({
 		var rows = (data[2].stdout || '').trim().split('\n').filter(Boolean).map(function (line) {
 			var p = line.split('\t');
 			var mac = (p[0] || '').toLowerCase(), ip = p[1] || '',
-				hostname = (p[2] && p[2] !== '*') ? p[2] : '', state = p[3] || '';
+				hostname = (p[2] && p[2] !== '*') ? p[2] : '', state = p[3] || '', ipv6 = p[4] || '';
 			var remark = remarks[mac] ? (remarks[mac].name || '') : '';
 			var input = E('input', { 'type': 'text', 'value': remark,
-				'placeholder': '备注名', 'style': 'width:110px;font-size:13px' });
+				'placeholder': '备注名', 'style': 'width:110px;font-size:14px' });
+			var editor = E('span', { 'style': 'display:none' }, [input, ' ']);
+			var remarkBtn = E('button', { 'class': 'btn',
+				'style': 'padding:2px 10px;font-size:12px',
+				'click': function () {
+					var show = editor.style.display === 'none';
+					editor.style.display = show ? 'inline' : 'none';
+					if (show) input.focus();
+				} }, '备注');
 			var save = E('button', { 'class': 'btn', 'style': 'padding:2px 10px;font-size:12px',
 				'click': function () {
 					var name = input.value.trim();
@@ -94,11 +102,13 @@ return view.extend({
 					E('div', { 'style': 'font-weight:600' },
 						(remark || hostname || brand(mac, hostname)) +
 						' · ' + brand(mac, hostname)),
-					E('div', { 'style': 'opacity:.75' },
+					E('div', { 'style': 'opacity:.75;word-break:break-all' },
 						ip + ' · ' + mac + (hostname ? ' · ' + hostname : '') +
-						' · ' + state + (isRandomMac(mac) ? ' · 随机MAC' : ''))
+						' · ' + state + (isRandomMac(mac) ? ' · 随机MAC' : '')),
+					ipv6 ? E('div', { 'style': 'opacity:.65;word-break:break-all' },
+						'IPv6：' + ipv6.split(',').join(' ')) : ''
 				]),
-				E('div', {}, [input, ' ', save])
+				E('div', {}, [remarkBtn, ' ', editor, save])
 			]);
 		});
 		return E('div', {}, [
