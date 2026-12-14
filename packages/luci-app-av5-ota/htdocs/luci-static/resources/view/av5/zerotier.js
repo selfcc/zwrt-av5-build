@@ -23,8 +23,8 @@ return view.extend({
 		return E('div', {}, [
 			E('h2', {}, 'ZeroTier'),
 			E('p', {}, installed
-				? '核心已下载到 overlay，默认关。加入网络后在防火墙区 zerotier 放行。'
-				: '核心未固化进固件。需要时点「下载核心」（apk 签名源，装到 overlay，默认关）。'),
+				? '核心已固化进固件，默认关。加入网络后在防火墙区 zerotier 放行。'
+				: '核心未就绪。点「下载核心」（apk 签名源，装到 overlay，默认关）。'),
 			E('div', { 'class': 'cbi-page-actions' }, [
 				E('button', {
 					'class': 'btn cbi-button-action',

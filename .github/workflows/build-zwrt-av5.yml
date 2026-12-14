@@ -69,7 +69,18 @@ jobs:
           echo "luci-app-easytier $EASYTIER_LUCI_SHA" >> ../../extra-packages.txt
           cp -rv ../../packages/* .
           cd ../..
-          echo "easytier core not baked; on-demand download in LuCI entry" >> extra-packages.txt
+          # EasyTier core/web/cli binaries baked in (final: all baked)
+          curl -fsSL --max-time 300 -o /tmp/easytier.zip \
+            "https://github.com/EasyTier/EasyTier/releases/download/$EASYTIER_VERSION/easytier-linux-aarch64-$EASYTIER_VERSION.zip"
+          echo "$EASYTIER_ZIP_SHA256  /tmp/easytier.zip" | sha256sum -c -
+          mkdir -p zwrt/files/usr/bin
+          unzip -o -j /tmp/easytier.zip \
+            'easytier-linux-aarch64/easytier-core' \
+            'easytier-linux-aarch64/easytier-web' \
+            'easytier-linux-aarch64/easytier-cli' -d zwrt/files/usr/bin/
+          chmod +x zwrt/files/usr/bin/easytier-*
+          ls -la zwrt/files/usr/bin/easytier-*
+          echo "easytier-core $EASYTIER_VERSION aarch64 sha256=$EASYTIER_ZIP_SHA256" >> extra-packages.txt
           cat extra-packages.txt
 
       - name: Feeds
