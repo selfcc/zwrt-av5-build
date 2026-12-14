@@ -15,7 +15,9 @@
 		'button:disabled,.btn.disabled,input[type=button]:disabled,' +
 		'input[type=submit]:disabled{opacity:.45;cursor:not-allowed;pointer-events:none}' +
 		'.av5-iphone input,.av5-iphone select,.av5-iphone textarea{font-size:14px}' +
-		'@media (max-width:900px){header.bg-primary{position:sticky;top:0;z-index:1000}}' +
+		'@media (max-width:900px){header.bg-primary{position:sticky;top:0;z-index:1000;' +
+		'height:44px;min-height:44px}html{scroll-padding-top:52px}' +
+		'body{scroll-margin-top:52px}}' +
 		'.av5-guest-row{background:#fff7e6!important;' +
 		'border-left:6px solid #f59e0b!important}' +
 		'.av5-guest-tag{background:#f59e0b;color:#fff;border-radius:6px;' +
@@ -25,6 +27,11 @@
 		'font-size:20px;line-height:44px;backdrop-filter:blur(4px);opacity:0;' +
 		'pointer-events:none;transition:opacity .25s}';
 	document.head.appendChild(style);
+	// Single logo: hide duplicate brand in sidebar, keep topbar one.
+	document.querySelectorAll('aside .brand,aside .logo,.sidebar .brand,' +
+		'.sidebar .logo,nav .brand').forEach(function (el) {
+		if (!el.closest('header')) el.style.display = 'none';
+	});
 	if (document.getElementById('av5-top')) return;
 	var b = document.createElement('button');
 	b.id = 'av5-top';
