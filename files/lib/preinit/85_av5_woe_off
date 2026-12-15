@@ -1,9 +1,12 @@
-# Ensure zte_woe_en=0 active after mount_root, before S10boot kmodloader.
-av5_ensure_woe_off() {
+# Project WOE setting before kmodloader: respect UCI av5.woe.enabled,
+# missing/corrupt -> 0 (safe side). No uci call in preinit.
+av5_woe_project() {
 	[ -w /etc ] || return 0
-	if [ "$(cat /etc/modules.d/mt7915e 2>/dev/null)" != "mt7915e zte_woe_en=0" ]; then
-		mkdir -p /etc/modules.d
-		printf 'mt7915e zte_woe_en=0\n' > /etc/modules.d/mt7915e
+	local v=0
+	if grep -A2 "config woe 'woe'" /etc/config/av5 2>/dev/null | grep -q "option enabled '1'"; then
+		v=1
 	fi
+	mkdir -p /etc/modules.d
+	printf 'mt7915e zte_woe_en=%s\n' "$v" > /etc/modules.d/mt7915e
 }
-boot_hook_add preinit_main av5_ensure_woe_off
+boot_hook_add preinit_main av5_woe_project

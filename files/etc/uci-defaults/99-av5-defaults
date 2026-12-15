@@ -27,7 +27,9 @@ sed -i 's/^START=80$/START=30/' /etc/init.d/tailscale 2>/dev/null
 # carries the line for fresh installs; rewrite here too so a retained
 # overlay copy of modules.d/mt7915e cannot shadow it after sysupgrade.
 # Takes effect at next boot (module load), not on the running driver.
-if [ "$(cat /etc/modules.d/mt7915e 2>/dev/null)" != "mt7915e zte_woe_en=0" ]; then
+# WOE switch: default 0 only when no user setting recorded; respect S
+if [ -z "$(uci -q get av5.woe.enabled)" ]; then
+	uci -q set av5.woe=woe; uci -q set av5.woe.enabled='0'; uci -q commit av5
 	printf 'mt7915e zte_woe_en=0\n' > /etc/modules.d/mt7915e
 fi
 
@@ -259,6 +261,10 @@ fi
 # FTTR spare default off, no auto-bridge into br-lan while disabled
 if [ "$(uci -q get zte_fttr.global.enabled)" != "1" ]; then
 	uci -q set zte_fttr.global.auto_bridge='0' && uci -q commit zte_fttr
+	# upstream 96_zte-fttr-bridge runs before us: undo fttr0 in br-lan
+	uci -q del_list network.@device[0].ports='fttr0' 2>/dev/null
+	uci -q del_list network.lan.ports='fttr0' 2>/dev/null
+	uci -q commit network 2>/dev/null
 fi
 
 # --- first-boot defaults only (marker gated) ---

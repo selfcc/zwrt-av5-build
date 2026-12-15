@@ -13,7 +13,7 @@ permissions:
 env:
   UPSTREAM: https://github.com/fxfall/ZWRT.git
   UPSTREAM_SHA: 85b130b6fa00439f354bc17342e675c23a763970
-  VERSION: v20261215.2
+  VERSION: v20261215.3
 
 jobs:
   build:
@@ -114,6 +114,9 @@ jobs:
           done
           grep -q "pon.main.enabled='1'" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR PON enabled migration missing"; exit 1; }
           grep -q "zte_fttr.global.auto_bridge='0'" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR FTTR auto_bridge guard missing"; exit 1; }
+          test -x zwrt/files/usr/bin/av5-woe || { echo "ERROR av5-woe backend missing"; exit 1; }
+          grep -q "av5_woe_project" zwrt/files/lib/preinit/85_av5_woe_off || { echo "ERROR preinit respect-S missing"; exit 1; }
+          grep -q "option enabled '0'" zwrt/files/etc/config/av5 || { echo "ERROR WOE default 0 missing"; exit 1; }
           grep -rqi 'alone' zwrt/files packages seed.config && { echo "ERROR personal SSID in seed"; exit 1; } || true
 
       - name: Download sources

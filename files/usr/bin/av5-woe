@@ -1,0 +1,21 @@
+#!/bin/sh
+# WOE switch backend: UCI av5.woe.enabled is truth (default 0),
+# /etc/modules.d/mt7915e is projection, sysfs is running value.
+case "$1" in
+get)
+  S=$(uci -q get av5.woe.enabled); [ "$S" = "1" ] || S=0
+  R=$(cat /sys/module/mt7915e/parameters/zte_woe_en 2>/dev/null)
+  case "$R" in Y|y|1) R=1;; N|n|0) R=0;; *) R=unknown;; esac
+  echo "set=$S run=$R"
+  ;;
+set)
+  case "$2" in 0|1) ;; *) echo "invalid value" >&2; exit 1;; esac
+  uci -q set av5.woe=woe 2>/dev/null
+  uci -q set av5.woe.enabled="$2" && uci -q commit av5 || exit 1
+  printf 'mt7915e zte_woe_en=%s\n' "$2" > /etc/modules.d/mt7915e || exit 1
+  [ "$(cat /etc/modules.d/mt7915e)" = "mt7915e zte_woe_en=$2" ] || exit 1
+  [ "$(uci -q get av5.woe.enabled)" = "$2" ] || exit 1
+  echo "saved=$2 reboot_required=1"
+  ;;
+*) echo "usage: av5-woe get|set 0|1" >&2; exit 1;;
+esac
