@@ -250,6 +250,17 @@ fi
 uci -q set usteer.@usteer[0].enabled='0' && uci -q commit usteer
 /etc/init.d/usteer disable 2>/dev/null; /etc/init.d/usteer stop 2>/dev/null
 
+# PON master switch migration (upstream 78e5fc4 default enabled=0 would
+# darken laser on retained-config upgrade): once only, then respect user.
+if [ "$(uci -q get av5.pon.enabled_migrated)" != "1" ]; then
+	uci -q set pon.main.enabled='1' && uci -q commit pon
+	uci -q set av5.pon.enabled_migrated='1' && uci -q commit av5
+fi
+# FTTR spare default off, no auto-bridge into br-lan while disabled
+if [ "$(uci -q get zte_fttr.global.enabled)" != "1" ]; then
+	uci -q set zte_fttr.global.auto_bridge='0' && uci -q commit zte_fttr
+fi
+
 # --- first-boot defaults only (marker gated) ---
 if [ ! -f "$MARKER" ]; then
 	# PON default GPON + manual switching; polling is an opt-in switch
