@@ -21,7 +21,7 @@ return view.extend({
 			uci.get('wireless', 'guest_radio0', 'disabled') === '0';
 		var ssidIn = E('input', { 'type': 'text', 'value': ssid, 'style': 'font-size:14px' });
 		var keyIn = E('input', { 'type': 'text', 'value': key,
-			'placeholder': '留空为开放网络', 'style': 'font-size:14px' });
+			'placeholder': '默认 88888888', 'style': 'font-size:14px' });
 		var qrBox = E('div', { 'style': 'width:min(200px,70vw);aspect-ratio:1;background:#fff;padding:8px;border-radius:8px' });
 		if ((data[1].stdout || '').indexOf('<svg') !== -1)
 			qrBox.innerHTML = data[1].stdout;
@@ -33,13 +33,8 @@ return view.extend({
 				uci.set('wireless', sec, 'ssid', ssidIn.value.trim() || 'av5-guest');
 				uci.set('wireless', sec, 'disabled', on ? '0' : '1');
 				uci.set('wireless', sec, 'isolate', '1');
-				if (keyIn.value) {
-					uci.set('wireless', sec, 'encryption', 'sae-mixed');
-					uci.set('wireless', sec, 'key', keyIn.value);
-				} else {
-					uci.set('wireless', sec, 'encryption', 'none');
-					uci.unset('wireless', sec, 'key');
-				}
+				uci.set('wireless', sec, 'encryption', 'sae-mixed');
+				uci.set('wireless', sec, 'key', keyIn.value || '88888888');
 			});
 			uci.save().then(function () { return uci.apply(); }).then(function () {
 				out.textContent = on ? '访客 WiFi 已开启（双频，隔离访客网段 192.168.2.0/24）'

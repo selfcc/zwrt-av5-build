@@ -10,10 +10,12 @@ fp=0; on flowproxy.config.enabled && fp=1
 # config section name may vary; also try first section
 [ "$fp" = 0 ] && [ "$(uci -q get flowproxy.@flowproxy[0].enabled 2>/dev/null)" = "1" ] && fp=1
 fp_dns=0
-for k in dns_proxy_enabled dns_hijack_enabled adblock_enabled domain_direct_enabled; do
+for k in dns_proxy_enabled dns_hijack_enabled adblock_enabled; do
   on "flowproxy.config.$k" && fp_dns=1
   [ "$(uci -q get "flowproxy.@flowproxy[0].$k" 2>/dev/null)" = "1" ] && fp_dns=1
 done
+# domain_direct only counts with a non-empty suffix list (empty = no-op)
+if uci -q show flowproxy 2>/dev/null | grep -qiE 'domain_direct[^=]*=.+[^'"'"'[:space:]]'; then fp_dns=1; fi
 fp_ad=0; on flowproxy.config.adblock_enabled && fp_ad=1
 [ "$(uci -q get flowproxy.@flowproxy[0].adblock_enabled 2>/dev/null)" = "1" ] && fp_ad=1
 
@@ -31,5 +33,17 @@ if [ "$fp" = 1 ] && svc_on sqm; then
 fi
 if [ "$fp" = 1 ] && svc_on miniupnpd; then
   echo "B FlowProxy 与 UPnP 出口可能不一致"
+fi
+if [ "$fp" = 1 ] && [ "$(get 'dhcp.@dnsmasq[0].filter_aaaa')" = "1" ]; then
+  echo "A FlowProxy 与 dnsmasq AAAA 过滤叠加，IPv6 解析可能异常"
+fi
+if on zte_fttr.global.enabled && [ "$(get wireless.guest_radio0.disabled)" = "0" ]; then
+  echo "A FTTR 与访客 WiFi 同开，确认访客隔离未被桥接绕过"
+fi
+if svc_on usteer; then
+  echo "B usteer 已启用，定版为禁用双频同名自选，确认是手动开启"
+fi
+if uci -q show tailscale 2>/dev/null | grep -qiE 'exit[_-]?node.*=.*(1|true|100\.)'; then
+  echo "B Tailscale exit node 已配置，与本地分流出口确认不冲突"
 fi
 exit 0

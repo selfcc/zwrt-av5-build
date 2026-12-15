@@ -1,7 +1,7 @@
 {
 	"admin/system/av5-ota": {
 		"title": "AV5 OTA 更新",
-		"order": 95,
+		"order": 86,
 		"action": {
 			"type": "view",
 			"path": "av5/ota"
@@ -40,7 +40,7 @@
 	},
 	"admin/system/av5-services": {
 		"title": "AV5 系统服务",
-		"order": 96,
+		"order": 87,
 		"action": {
 			"type": "view",
 			"path": "av5/services"
@@ -53,7 +53,7 @@
 	},
 	"admin/system/av5-wizard": {
 		"title": "AV5 首次开机引导",
-		"order": 94,
+		"order": 85,
 		"action": {
 			"type": "view",
 			"path": "av5/wizard"

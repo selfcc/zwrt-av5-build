@@ -1,5 +1,13 @@
 # Changelog
 
+## v20261216.1 (2026-12-16) - first-boot autostart, menu/WOE regressions fixed
+- Baked rc.d links (tailscale/sysntpd/nlbwmon/fixups/pon-auto/conflict-guard):
+  enable-only in uci-defaults missed first boot after sysupgrade.
+- System menu reboot back to bottom (AV5 items 85/86/87), WOE switch
+  entry + ACL restored, marker preserved across sysupgrade, BBR removed
+  (cubic), guest empty password defaults 88888888 sae-mixed, conflict
+  coverage expanded, version/RES_VER/ACL gates in preflight+CI.
+
 ## v20261215.1 (2026-12-15) - WOE off, ET/ZT removed, log 7d, rc.d dedupe
 - WOE off: files/etc/modules.d/mt7915e = `mt7915e zte_woe_en=0`
   (upstream fxfall/ZWRT#224 mt76 tx-complete use-after-free on mass

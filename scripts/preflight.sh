@@ -51,6 +51,28 @@ test ! -e packages/luci-app-av5-ota/htdocs/luci-static/resources/view/av5/hosts.
 test -x files/usr/bin/av5-conflict-check || err "conflict-check missing"
 test -f files/etc/init.d/av5-conflict-guard || err "conflict-guard missing"
 
+# first-boot autostart links baked into image (rcS glob expands before
+# uci-defaults; enable-only links miss the first boot after sysupgrade)
+for l in S30tailscale S30sysntpd S12av5-fixups S60nlbwmon S90pon-auto S99av5-conflict-guard; do
+  [ -L "files/etc/rc.d/$l" ] || err "baked rc.d link missing: $l"
+done
+[ "$(readlink files/etc/rc.d/S30tailscale)" = "../init.d/tailscale" ] \
+  || err "S30tailscale target wrong"
+
+# system menu: reboot (upstream order 90) stays bottom; AV5 items before it
+python3 - <<'PYEOF' || err "AV5 system menu order >= reboot(90)"
+import json,sys
+d=json.load(open('packages/luci-app-av5-ota/root/usr/share/luci/menu.d/luci-app-av5-ota.json'))
+sys.exit(0 if all(v.get('order',0)<90 for k,v in d.items() if k.startswith('admin/system/')) else 1)
+PYEOF
+grep -qF "echo '/etc/av5-defaults-applied' >> /etc/sysupgrade.conf" files/etc/uci-defaults/99-av5-defaults \
+  || err "marker sysupgrade preserve line missing"
+
+grep -qF '/usr/bin/av5-woe' packages/luci-app-av5-ota/htdocs/luci-static/resources/view/av5/services.js \
+  || err "WOE switch entry missing in services page"
+
+test ! -e files/etc/sysctl.d/99-av5-bbr.conf || err "BBR baked (定版 cubic)"
+
 # hotfix solidification markers (fixed strings, no regex surprises)
 grep -qF '#cbi-wireless .cbi-tabmenu{overflow-x:auto!important' \
   files/www/luci-static/av5-top.js || err "tab overflow fix missing"
@@ -58,6 +80,39 @@ grep -qF '88888888' files/etc/uci-defaults/99-av5-defaults \
   || err "guest default key missing"
 grep -qF 'enabled_migrated_v2' files/etc/uci-defaults/99-av5-defaults \
   || err "PON v2 migration missing"
+
+# ACL must cover WOE switch exec paths
+for x in '/usr/bin/av5-woe' '/sbin/reboot'; do
+  grep -qF "\"$x\"" packages/luci-app-av5-ota/root/usr/share/rpcd/acl.d/luci-app-av5-ota.json \
+    || err "ACL exec missing: $x"
+done
+# version three places consistent
+V1=$(sed -n 's/.*VERSION: //p' .github/workflows/build-zwrt-av5.yml | head -1)
+V2=$(cat files/etc/av5-version)
+V3=$(sed -n 's/CONFIG_VERSION_NUMBER="\(.*\)"/\1/p' seed.config)
+[ "$V1" = "$V2" ] && [ "$V2" = "$V3" ] || err "version mismatch: $V1 $V2 $V3"
+# RES_VER two places same value
+R1=$(sed -n 's/^AV5_RES_VER=//p' files/etc/uci-defaults/99-av5-defaults)
+R2=$(sed -n 's/.*av5-top.js?v=\([0-9.]*\).*/\1/p' files/etc/uci-defaults/99-av5-defaults | head -1)
+[ -n "$R1" ] && [ "$R1" = "$R2" ] || err "RES_VER mismatch: $R1 $R2"
+# rc.d link targets exact
+for pair in S30tailscale:tailscale S30sysntpd:sysntpd S12av5-fixups:av5-fixups S60nlbwmon:nlbwmon S90pon-auto:pon-auto S99av5-conflict-guard:av5-conflict-guard; do
+  l=${pair%%:*}; n=${pair#*:}
+  [ "$(readlink files/etc/rc.d/$l 2>/dev/null)" = "../init.d/$n" ] || err "rc.d target wrong: $l"
+done
+# guest never open network
+grep -q "encryption', 'none'" packages/luci-app-av5-ota/htdocs/luci-static/resources/view/av5/guest.js \
+  && err "guest open-network path present"
+# conflict coverage markers
+for k in filter_aaaa zte_fttr usteer; do
+  grep -q "$k" files/usr/bin/av5-conflict-check || err "conflict coverage missing: $k"
+done
+# view JS syntax (local node)
+if command -v node >/dev/null; then
+  for f in packages/luci-app-av5-ota/htdocs/luci-static/resources/view/av5/*.js files/www/luci-static/av5-top.js; do
+    node --check "$f" 2>/dev/null || err "js syntax: $f"
+  done
+fi
 
 # syntax: shell scripts + workflow YAML
 for f in files/etc/uci-defaults/* files/etc/init.d/* files/usr/bin/* \

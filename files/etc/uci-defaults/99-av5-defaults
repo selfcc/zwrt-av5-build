@@ -19,9 +19,17 @@ sed -i '/pon-auto\.sh/d' /etc/rc.local 2>/dev/null
 /etc/init.d/pon-auto start 2>/dev/null
 
 # --- tailscale: feed package init/config (state /etc/tailscale/tailscaled.state)
-# START 80 -> 30: right after network/firewall, earlier tailnet join ---
+# START 80 -> 30: right after network/firewall, earlier tailnet join.
+# First-boot autostart: the S30 link is BAKED into the image
+# (files/etc/rc.d/S30tailscale), because rcS expands its /etc/rc.d/S*
+# glob before uci-defaults runs (boot START=10) -- a link created here
+# by `enable` only does NOT run until the next reboot (the .3/.4
+# first-flash no-autostart bug). enable stays as idempotent repair
+# (also creates the K link); same pattern for sysntpd/av5-fixups/
+# pon-auto/av5-conflict-guard links baked under files/etc/rc.d/. ---
 sed -i 's/^START=80$/START=30/' /etc/init.d/tailscale 2>/dev/null
 /etc/init.d/tailscale enable 2>/dev/null
+/etc/init.d/av5-conflict-guard enable 2>/dev/null
 
 # WOE off (upstream fxfall/ZWRT#224: mt76 tx-complete use-after-free on
 # mass re-association; wifi_d15_en deliberately kept). files/ overlay
@@ -57,7 +65,7 @@ for h in /usr/share/ucode/luci/template/themes/*/footer.ut \
 	[ -f "$h" ] || continue
 	grep -q 'av5-top.js' "$h" 2>/dev/null && continue
 	grep -q '</body>' "$h" 2>/dev/null || continue
-	sed -i 's|</body>|<script src="/luci-static/av5-top.js?v=20261215.2250"></script></body>|' "$h" 2>/dev/null || true
+	sed -i 's|</body>|<script src="/luci-static/av5-top.js?v=20261216.0345"></script></body>|' "$h" 2>/dev/null || true
 done
 
 # LuCI resource cache-bust: view JS is loaded as <name>.js?v=<resource_version>
@@ -65,7 +73,7 @@ done
 # static per firmware build. Hotfixing a view file without bumping it leaves
 # browsers running the cached old JS (2026-12-15 hosts buttons incident).
 # Bump AV5_RES_VER on every view/static hotfix; sed normalises any old suffix.
-AV5_RES_VER=20261215.2250
+AV5_RES_VER=20261216.0345
 for h in /usr/share/ucode/luci/template/themes/argon/head.ut; do
 	[ -f "$h" ] || continue
 	sed -i "s|?v={{ version.luciversion }}\(-av5\.[0-9.]*\)\?\"|?v={{ version.luciversion }}-av5.$AV5_RES_VER\"|g" "$h" 2>/dev/null || true
@@ -151,10 +159,20 @@ uci -q set upnpd.config.secure_mode='1'
 uci -q set upnpd.config.force_forwarding='0'
 uci -q commit upnpd
 
-# nlbwmon: stock config untouched, only database directory persistent
+# nlbwmon: stock config untouched, only database directory persistent.
+# Autostart link BAKED into image (files/etc/rc.d/S60nlbwmon): enable-only
+# here misses first boot after sysupgrade (rcS glob expands before
+# uci-defaults), daemon never starts, traffic page JSON EOF (.4实证).
+# enable below is idempotent repair only.
+/etc/init.d/nlbwmon enable 2>/dev/null
 mkdir -p /overlay/nlbwmon
+# drop zero-byte corrupt db markers, they break history restore every reload
+for f in /overlay/nlbwmon/*.corrupt; do [ -f "$f" ] && [ ! -s "$f" ] && rm -f "$f"; done
 uci -q delete av5.traffic && uci -q commit av5
 grep -qx '/overlay/nlbwmon/' /etc/sysupgrade.conf 2>/dev/null || echo '/overlay/nlbwmon/' >> /etc/sysupgrade.conf
+# marker must survive sysupgrade, else first-boot-only defaults (incl.
+# default-off list) re-apply on every retained-config flash
+grep -qx '/etc/av5-defaults-applied' /etc/sysupgrade.conf 2>/dev/null || echo '/etc/av5-defaults-applied' >> /etc/sysupgrade.conf
 uci -q set nlbwmon.@nlbwmon[0].database_directory='/overlay/nlbwmon'
 uci -q commit nlbwmon
 

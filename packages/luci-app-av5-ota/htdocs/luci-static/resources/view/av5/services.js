@@ -41,13 +41,46 @@ return view.extend({
 				])
 			]);
 		});
+
+		var woeState = E('p', {}, 'WOE 状态读取中...');
+		function woeRefresh() {
+			return fs.exec('/usr/bin/av5-woe', ['get']).then(function (r) {
+				var m = /set=(\d) run=(\S+)/.exec(r.stdout || '');
+				if (!m) { woeState.textContent = 'WOE 状态未知'; return null; }
+				var s = m[1], run = m[2];
+				woeState.textContent = 'WiFi 硬件卸载 WOE：设置值 ' + (s === '1' ? '开' : '关') +
+					'，运行值 ' + (run === '1' ? '开' : run === '0' ? '关' : '未知') +
+					(s !== run && run !== 'unknown' ? '（待重启生效）' : '') +
+					'。默认关；切换需整机重启，wifi_d15_en 快转不受影响。';
+				return { s: s, run: run };
+			});
+		}
+		function woeSet(v) {
+			if (v === '1' && !confirm('打开 WiFi 硬件卸载（WOE）？上游崩溃问题尚未实测修复，打开后可能连不上 WiFi、整机重启。回退：关回此开关并重启；WiFi 已连不上时经有线或 Tailscale 进后台关闭。'))
+				return;
+			fs.exec('/usr/bin/av5-woe', ['set', v]).then(function () {
+				return woeRefresh();
+			}).then(function (st) {
+				if (!st) return;
+				if (st.s === st.run) { alert('已恢复为当前运行状态，无需重启。'); return; }
+				if (confirm('设置已保存。WOE 切换需要整机重启后生效；稍后重启的话，下次任何重启（包括断电恢复）都会自动生效。\n\n确定=现在重启，取消=稍后重启'))
+					fs.exec('/sbin/reboot', []);
+			}).catch(function (e) { alert('保存失败：' + e); woeRefresh(); });
+		}
+		woeRefresh();
+		var woeBox = E('div', {}, [
+			E('h3', {}, 'WiFi 硬件卸载（WOE）开关'), woeState,
+			E('button', { 'class': 'btn cbi-button-action', 'click': function () { woeSet('1'); } }, '打开 WOE'),
+			' ',
+			E('button', { 'class': 'btn cbi-button-negative', 'click': function () { woeSet('0'); } }, '关闭 WOE')
+		]);
 		return E('div', {}, [
 			E('h2', {}, 'AV5 系统服务'),
 			banner,
 			E('p', {}, '以下服务上游无 LuCI 入口，在此启停。cpufreq 为系统调频基础服务，保持开启（见 CPU 性能调频页）。'),
 			E('div', { 'style': 'overflow-x:auto;-webkit-overflow-scrolling:touch' },
 				E('table', { 'class': 'table', 'style': 'min-width:520px' }, rows)),
-			out
+			woeBox, out
 		]);
 	}
 });

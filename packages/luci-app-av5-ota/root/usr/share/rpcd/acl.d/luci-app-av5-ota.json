@@ -35,6 +35,9 @@
 				],
 				"/usr/bin/av5-conflict-check": [
 					"exec"
+				],
+				"/usr/bin/av5-woe": [
+					"exec"
 				]
 			},
 			"uci": [
@@ -75,6 +78,12 @@
 					"exec"
 				],
 				"/usr/bin/av5-backup": [
+					"exec"
+				],
+				"/usr/bin/av5-woe": [
+					"exec"
+				],
+				"/sbin/reboot": [
 					"exec"
 				]
 			},
