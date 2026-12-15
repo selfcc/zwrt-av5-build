@@ -13,7 +13,7 @@ permissions:
 env:
   UPSTREAM: https://github.com/fxfall/ZWRT.git
   UPSTREAM_SHA: 85b130b6fa00439f354bc17342e675c23a763970
-  VERSION: v20261215.3
+  VERSION: v20261215.2
 
 jobs:
   build:
@@ -62,7 +62,7 @@ jobs:
 
       - name: Drop Mesh from DEVICE_PACKAGES (not retained, resident)
         run: |
-          sed -i '/zte-meshd/d; /luci-app-zte-mesh/d' zwrt/target/linux/zte/image/boards/community/zte_g7615av5.mk
+          sed -i '/zte-meshd/d; /luci-app-zte-mesh/d; s/luci-app-zte-fttr \\/luci-app-zte-fttr/' zwrt/target/linux/zte/image/boards/community/zte_g7615av5.mk
           grep -A12 DEVICE_PACKAGES zwrt/target/linux/zte/image/boards/community/zte_g7615av5.mk
 
       - name: Extra LuCI packages
