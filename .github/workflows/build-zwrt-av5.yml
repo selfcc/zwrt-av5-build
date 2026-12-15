@@ -125,7 +125,7 @@ jobs:
           test -x zwrt/files/usr/bin/av5-conflict-check || { echo "ERROR conflict-check missing"; exit 1; }
           test -f zwrt/files/etc/init.d/av5-conflict-guard || { echo "ERROR conflict-guard missing"; exit 1; }
           # hotfix solidification markers
-          grep -q 'cbi-wireless.cbi-tabmenu' zwrt/files/www/luci-static/av5-top.js || { echo "ERROR tab overflow fix missing"; exit 1; }
+          grep -qF '#cbi-wireless .cbi-tabmenu{overflow-x:auto!important' zwrt/files/www/luci-static/av5-top.js || { echo "ERROR tab overflow fix missing"; exit 1; }
           grep -q '88888888' zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR guest default key missing"; exit 1; }
           grep -q 'enabled_migrated_v2' zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR PON v2 migration missing"; exit 1; }
 
