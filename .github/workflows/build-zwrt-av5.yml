@@ -53,9 +53,9 @@ jobs:
 
       - name: Clone ZWRT at pinned commit
         run: |
-          mkdir zwrt && cd zwrt
+          mkdir -p zwrt && cd zwrt
           git init -q
-          git remote add origin "$UPSTREAM"
+          git remote add origin "$UPSTREAM" 2>/dev/null || git remote set-url origin "$UPSTREAM"
           git fetch -q --depth 1 origin "$UPSTREAM_SHA"
           git checkout -q FETCH_HEAD
           git rev-parse HEAD
