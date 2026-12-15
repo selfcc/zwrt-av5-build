@@ -1,12 +1,22 @@
 # Project WOE setting before kmodloader: respect UCI av5.woe.enabled,
 # missing/corrupt -> 0 (safe side). No uci call in preinit.
+# awk scoped to the woe section only (no cross-section bleed), and
+# modules.d is rewritten only when the projected value changes.
 av5_woe_project() {
 	[ -w /etc ] || return 0
-	local v=0
-	if grep -A2 "config woe 'woe'" /etc/config/av5 2>/dev/null | grep -q "option enabled '1'"; then
+	local v=0 cur=""
+	if awk '
+		/^config[ \t]+woe([ \t]|$)/ { in_woe=1; next }
+		/^config[ \t]/ { in_woe=0 }
+		in_woe && /option[ \t]+enabled[ \t]+'\''1'\''/ { found=1 }
+		END { exit !found }
+	' /etc/config/av5 2>/dev/null; then
 		v=1
 	fi
-	mkdir -p /etc/modules.d
-	printf 'mt7915e zte_woe_en=%s\n' "$v" > /etc/modules.d/mt7915e
+	cur=$(cat /etc/modules.d/mt7915e 2>/dev/null)
+	if [ "$cur" != "mt7915e zte_woe_en=$v" ]; then
+		mkdir -p /etc/modules.d
+		printf 'mt7915e zte_woe_en=%s\n' "$v" > /etc/modules.d/mt7915e
+	fi
 }
 boot_hook_add preinit_main av5_woe_project

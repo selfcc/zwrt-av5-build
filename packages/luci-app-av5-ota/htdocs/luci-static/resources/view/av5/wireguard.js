@@ -17,7 +17,7 @@ return view.extend({
 			return s.proto === 'wireguard';
 		});
 		var show = ((data[1].stdout || '') + (data[1].stderr || '')).trim();
-		var out = E('pre', { 'style': 'white-space:pre-wrap' }, show || '(无运行中的 WireGuard 接口)');
+		var out = E('pre', { 'style': 'white-space:pre-wrap;word-break:break-all;font-size:12px;line-height:1.6' }, show || '(无运行中的 WireGuard 接口)');
 		return E('div', {}, [
 			E('h2', {}, 'WireGuard'),
 			E('p', {}, ifaces.length

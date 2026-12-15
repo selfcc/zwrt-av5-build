@@ -1,7 +1,6 @@
 'use strict';
 'require view';
 'require fs';
-'require uci';
 
 return view.extend({
 	load: function () {
@@ -9,8 +8,7 @@ return view.extend({
 			fs.exec('/usr/bin/av5-health', []).catch(function (e) {
 				return { stdout: '', stderr: String(e) };
 			}),
-			fs.read('/overlay/av5-health-history.log').catch(function () { return ''; }),
-			uci.load('av5')
+			fs.read('/overlay/av5-health-history.log').catch(function () { return ''; })
 		]);
 	},
 	render: function (data) {
@@ -42,8 +40,6 @@ return view.extend({
 			series(2, '#2980b9'); /* rx */
 		}
 		window.setTimeout(draw, 50);
-		var remarked = uci.sections('av5', 'host').filter(function (s) { return s.name; })
-			.map(function (s) { return s.name + ' (' + s.mac + ')'; }).join('、');
 		var cards = ((data[0].stdout || '') + (data[0].stderr || '')).trim()
 			.split('\n').filter(Boolean).map(function (line) {
 				var i = line.indexOf(':');
@@ -57,12 +53,11 @@ return view.extend({
 			});
 		return E('div', {}, [
 			E('h2', {}, 'AV5 健康自检'),
-			E('div', { 'style': 'display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px' }, cards),
+			E('div', { 'style': 'display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:10px' }, cards),
 			E('h3', {}, '历史曲线（30 分钟采样，保留 7 天）'),
 			E('p', { 'style': 'font-size:13px' },
 				'橙：CPU 温度 °C　蓝：光功率 RX dBm　样本 ' + pts.length + ' 条'),
 			canvas,
-			remarked ? E('p', { 'style': 'font-size:13px' }, '主机备注：' + remarked) : '',
 			E('div', { 'class': 'cbi-page-actions' }, [
 				E('button', { 'class': 'btn',
 					'click': function () { window.location.reload(); } }, '刷新')

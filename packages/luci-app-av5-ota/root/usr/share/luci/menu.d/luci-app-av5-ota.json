@@ -1,7 +1,7 @@
 {
 	"admin/system/av5-ota": {
 		"title": "AV5 OTA 更新",
-		"order": 86,
+		"order": 95,
 		"action": {
 			"type": "view",
 			"path": "av5/ota"
@@ -40,7 +40,7 @@
 	},
 	"admin/system/av5-services": {
 		"title": "AV5 系统服务",
-		"order": 87,
+		"order": 96,
 		"action": {
 			"type": "view",
 			"path": "av5/services"
@@ -53,7 +53,7 @@
 	},
 	"admin/system/av5-wizard": {
 		"title": "AV5 首次开机引导",
-		"order": 85,
+		"order": 94,
 		"action": {
 			"type": "view",
 			"path": "av5/wizard"
@@ -77,19 +77,6 @@
 			]
 		}
 	},
-	"admin/status/av5-hosts": {
-		"title": "在线主机",
-		"order": 91,
-		"action": {
-			"type": "view",
-			"path": "av5/hosts"
-		},
-		"depends": {
-			"acl": [
-				"luci-app-av5-ota"
-			]
-		}
-	},
 	"admin/network/av5-guest": {
 		"title": "访客 WiFi",
 		"order": 60,
@@ -101,6 +88,13 @@
 			"acl": [
 				"luci-app-av5-ota"
 			]
+		}
+	},
+	"admin/vpn": {
+		"title": "VPN",
+		"order": 45,
+		"action": {
+			"type": "firstchild"
 		}
 	}
 }

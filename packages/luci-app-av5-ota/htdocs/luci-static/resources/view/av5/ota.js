@@ -23,7 +23,7 @@ return view.extend({
 				E('td', {}, (p[2] || 'na') + ' dBm')
 			]);
 		});
-		var out = E('pre', { 'style': 'white-space:pre-wrap' }, '');
+		var out = E('pre', { 'style': 'white-space:pre-wrap;word-break:break-all;font-size:12.5px;line-height:1.6' }, '');
 		var backupOn = uci.get('av5', 'autobackup', 'enabled') === '1';
 		var backupBox = E('input', { 'type': 'checkbox' });
 		backupBox.checked = backupOn;
@@ -33,7 +33,7 @@ return view.extend({
 				out.textContent = '自动备份已' + (backupBox.checked ? '开启（每周日 04:30，保留最近 4 份）' : '关闭');
 			});
 		});
-		var backupOut = E('pre', { 'style': 'white-space:pre-wrap;font-size:13px' }, '');
+		var backupOut = E('pre', { 'style': 'white-space:pre-wrap;word-break:break-all;font-size:12.5px;line-height:1.6' }, '');
 		function backup(args, label) {
 			backupOut.textContent = label + '...';
 			fs.exec('/usr/bin/av5-backup', args).then(function (r) {
@@ -105,13 +105,14 @@ return view.extend({
 			E('h3', {}, '配置自动备份'),
 			E('p', {}, [backupBox, ' 每周自动备份配置到 /overlay/av5-backups（保留最近 4 份）']),
 			E('h3', {}, '温度 / 光功率（内存采样，重启清零）'),
-			E('table', { 'class': 'table' }, [
+			E('div', { 'style': 'overflow-x:auto;-webkit-overflow-scrolling:touch' },
+			E('table', { 'class': 'table', 'style': 'min-width:420px' }, [
 				E('tr', { 'class': 'tr table-titles' }, [
 					E('th', { 'class': 'th' }, '时间'),
 					E('th', { 'class': 'th' }, 'CPU 温度'),
 					E('th', { 'class': 'th' }, '光功率 RX')
 				])
-			].concat(rows))
+			].concat(rows)))
 		]);
 	}
 });

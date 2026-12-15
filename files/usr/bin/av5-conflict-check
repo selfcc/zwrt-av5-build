@@ -1,0 +1,35 @@
+#!/bin/sh
+# AV5 plugin conflict check: read-only, always exit 0.
+# Output lines: S|A|B <message>. No output = no conflict.
+# Backend guard fallback: never stops services, never blocks boot.
+get() { uci -q get "$1" 2>/dev/null; }
+on() { [ "$(get "$1")" = "1" ]; }
+svc_on() { /etc/init.d/"$1" enabled 2>/dev/null; }
+
+fp=0; on flowproxy.config.enabled && fp=1
+# config section name may vary; also try first section
+[ "$fp" = 0 ] && [ "$(uci -q get flowproxy.@flowproxy[0].enabled 2>/dev/null)" = "1" ] && fp=1
+fp_dns=0
+for k in dns_proxy_enabled dns_hijack_enabled adblock_enabled domain_direct_enabled; do
+  on "flowproxy.config.$k" && fp_dns=1
+  [ "$(uci -q get "flowproxy.@flowproxy[0].$k" 2>/dev/null)" = "1" ] && fp_dns=1
+done
+fp_ad=0; on flowproxy.config.adblock_enabled && fp_ad=1
+[ "$(uci -q get flowproxy.@flowproxy[0].adblock_enabled 2>/dev/null)" = "1" ] && fp_ad=1
+
+if [ "$fp" = 1 ] && svc_on mwan3; then
+  echo "S FlowProxy 与 mwan3 标记重叠，请先关闭 mwan3"
+fi
+if [ "$fp" = 1 ] && [ "$fp_dns" = 1 ] && svc_on https-dns-proxy; then
+  echo "S FlowProxy DNS 与 https-dns-proxy 抢 dnsmasq，请二选一"
+fi
+if [ "$fp_ad" = 1 ] && on adblock.global.adb_enabled; then
+  echo "A FlowProxy 自带去广告与 adblock 双开，建议二选一"
+fi
+if [ "$fp" = 1 ] && svc_on sqm; then
+  echo "A FlowProxy 与 SQM/硬件卸载互改，确认后再开"
+fi
+if [ "$fp" = 1 ] && svc_on miniupnpd; then
+  echo "B FlowProxy 与 UPnP 出口可能不一致"
+fi
+exit 0

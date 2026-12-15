@@ -35,7 +35,7 @@ return view.extend({
 				if (m) {
 					authBox.innerHTML = '';
 					authBox.appendChild(E('p', {}, ['请打开授权链接完成登录：',
-						E('a', { 'href': m[0], 'target': '_blank', 'rel': 'noopener' }, m[0])]));
+						E('a', { 'href': m[0], 'target': '_blank', 'rel': 'noopener', 'style': 'word-break:break-all' }, m[0])]));
 				} else {
 					authBox.textContent = '等待授权链接生成...（数秒后自动重试）';
 					window.setTimeout(showAuth, 3000);
@@ -72,8 +72,9 @@ return view.extend({
 			'style': 'font-size:13px;padding:14px;border:1px solid rgba(128,128,128,.35);border-radius:12px' }, [
 			E('div', { 'style': 'font-size:15px;font-weight:600' },
 				'状态：' + (loggedIn ? '已登录' : (running ? '运行中，未登录' : '未运行'))),
-			E('div', { 'style': 'margin-top:6px;word-break:break-all' },
-				'IPv4：' + (ip4 || '-') + '　IPv6：' + (ip6 || '-')),
+			E('div', { 'style': 'margin-top:6px;line-height:1.8;word-break:break-all;' +
+				'font-family:ui-monospace,Menlo,monospace;font-size:12.5px' }, [
+				'IPv4：' + (ip4 || '-'), E('br'), 'IPv6：' + (ip6 || '-')]),
 			E('div', { 'style': 'display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px' }, [
 				btn('启动', 'cbi-button-action', loggedIn || running, function () { svc('start', '启动中'); }),
 				btn('停止', 'cbi-button-negative', false, function () {
@@ -119,12 +120,13 @@ return view.extend({
 			var status = isSelf ? '本机' : (p.Online
 				? '在线' + (p.CurAddr ? ' · 直连' : (p.Relay ? ' · 中继' : '')) : '离线');
 			return E('div', { 'style': 'display:flex;justify-content:space-between;' +
-				'align-items:flex-start;padding:10px 2px;' +
+				'align-items:flex-start;flex-wrap:wrap;gap:8px;padding:10px 2px;' +
 				'border-bottom:1px solid rgba(128,128,128,.25);font-size:13px' }, [
 				E('div', {}, [
 					E('div', { 'style': 'font-weight:600' }, p.HostName || p.DNSName || '-'),
-					E('div', { 'style': 'opacity:.75' },
-						pick(p.TailscaleIPs, false) + (p.OS ? ' · ' + p.OS : ''))
+					E('div', { 'style': 'opacity:.75;line-height:1.7;word-break:break-all' }, [
+						pick(p.TailscaleIPs, false) || '-',
+						p.OS ? E('div', {}, '系统：' + p.OS) : ''])
 				]),
 				E('div', { 'style': 'text-align:right' }, [
 					E('div', { 'style': (isSelf || p.Online) ? 'color:#2e9e4f' : 'opacity:.6' }, status),

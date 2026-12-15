@@ -1,6 +1,6 @@
 {
 	"luci-app-av5-ota": {
-		"description": "AV5 OTA, Tailscale, hosts, guest, health pages",
+		"description": "AV5 OTA, Tailscale, guest, health pages",
 		"read": {
 			"file": {
 				"/etc/av5-version": [
@@ -21,9 +21,6 @@
 				"/usr/bin/av5-health": [
 					"exec"
 				],
-				"/usr/bin/av5-hosts": [
-					"exec"
-				],
 				"/usr/bin/av5-guest-qr": [
 					"exec"
 				],
@@ -36,7 +33,7 @@
 				"/usr/bin/wg": [
 					"exec"
 				],
-				"/usr/bin/av5-woe": [
+				"/usr/bin/av5-conflict-check": [
 					"exec"
 				]
 			},
@@ -78,12 +75,6 @@
 					"exec"
 				],
 				"/usr/bin/av5-backup": [
-					"exec"
-				],
-				"/usr/bin/av5-woe": [
-					"exec"
-				],
-				"/sbin/reboot": [
 					"exec"
 				]
 			},

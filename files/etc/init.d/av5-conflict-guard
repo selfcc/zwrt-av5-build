@@ -1,0 +1,11 @@
+#!/bin/sh /etc/rc.common
+# Late, read-only conflict guard. Always succeeds: cannot block boot,
+# never stops or disables any service. Only logs + status file.
+START=99
+start() {
+  out=$(/usr/bin/av5-conflict-check 2>/dev/null)
+  printf '%s\n' "$out" > /tmp/av5-conflicts.txt 2>/dev/null
+  [ -n "$out" ] && logger -t av5-conflict "$out" 2>/dev/null
+  return 0
+}
+boot() { start; return 0; }

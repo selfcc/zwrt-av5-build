@@ -48,6 +48,7 @@ upgrade)
 	fetch_json || { echo "ERROR fetch version.json failed (direct+mirrors)"; exit 1; }
 	URL="$(jget sysupgrade_url)"; SHA="$(jget sysupgrade_sha256)"
 	[ -n "$URL" ] && [ -n "$SHA" ] || { echo "ERROR bad version.json"; exit 1; }
+	case "$URL" in https://github.com/selfcc/zwrt-av5-build/releases/download/*) ;; *) echo "ERROR url not in whitelist, abort"; exit 1;; esac
 	echo "downloading $URL"
 	fetch "$URL" "$TMP/sysupgrade.bin" 900 || { echo "ERROR download failed"; exit 1; }
 	echo "$SHA  $TMP/sysupgrade.bin" | sha256sum -c - || { echo "ERROR sha256 mismatch, abort"; exit 1; }
@@ -55,7 +56,7 @@ upgrade)
 	sysupgrade -T "$TMP/sysupgrade.bin" || { echo "ERROR image test failed, abort (not flashed)"; exit 1; }
 	echo "image test ok"
 	mkdir -p /overlay/av5-backups
-	sysupgrade -b "/overlay/av5-backups/config-$(date +%Y%m%d%H%M%S).tar.gz" || true
+	sysupgrade -b "/overlay/av5-backups/config-$(date +%Y%m%d%H%M%S).tar.gz" || { echo "ERROR backup failed, abort"; exit 1; }
 	ls -t /overlay/av5-backups/config-*.tar.gz 2>/dev/null | tail -n +5 | xargs -r rm -f
 	echo "from=$(cat /etc/av5-version) to=$(jget version) at=$(date '+%Y-%m-%d %H:%M:%S')" \
 		> /overlay/av5-ota-pending

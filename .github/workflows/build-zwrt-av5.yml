@@ -13,7 +13,7 @@ permissions:
 env:
   UPSTREAM: https://github.com/fxfall/ZWRT.git
   UPSTREAM_SHA: 85b130b6fa00439f354bc17342e675c23a763970
-  VERSION: v20261215.3
+  VERSION: v20261215.4
 
 jobs:
   build:
@@ -118,6 +118,16 @@ jobs:
           grep -q "av5_woe_project" zwrt/files/lib/preinit/85_av5_woe_off || { echo "ERROR preinit respect-S missing"; exit 1; }
           grep -q "option enabled '0'" zwrt/files/etc/config/av5 || { echo "ERROR WOE default 0 missing"; exit 1; }
           grep -rqi 'alone' zwrt/files packages seed.config && { echo "ERROR personal SSID in seed"; exit 1; } || true
+          # hosts remark page fully removed (Rui 2026-12-15): zero residue
+          test ! -e zwrt/files/usr/bin/av5-hosts || { echo "ERROR av5-hosts residue"; exit 1; }
+          test ! -e packages/luci-app-av5-ota/htdocs/luci-static/resources/view/av5/hosts.js || { echo "ERROR hosts.js residue"; exit 1; }
+          # conflict guard (page banner + backend log guard, half-intercept accepted)
+          test -x zwrt/files/usr/bin/av5-conflict-check || { echo "ERROR conflict-check missing"; exit 1; }
+          test -f zwrt/files/etc/init.d/av5-conflict-guard || { echo "ERROR conflict-guard missing"; exit 1; }
+          # hotfix solidification markers
+          grep -q 'cbi-wireless.cbi-tabmenu' zwrt/files/www/luci-static/av5-top.js || { echo "ERROR tab overflow fix missing"; exit 1; }
+          grep -q '88888888' zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR guest default key missing"; exit 1; }
+          grep -q 'enabled_migrated_v2' zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR PON v2 migration missing"; exit 1; }
 
       - name: Download sources
         working-directory: zwrt
