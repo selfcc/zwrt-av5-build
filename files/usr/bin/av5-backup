@@ -1,13 +1,35 @@
 #!/bin/sh
 # Config backup / one-click restore. Usage: av5-backup list|create|restore-latest
 # Restore uses sysupgrade -r (config only, no firmware flash, no reboot).
+# /overlay/av5-backups/ is in sysupgrade.conf so backups survive a
+# retained-config flash; create therefore holds old backups aside
+# while sysupgrade -b collects the keep list, otherwise each new
+# backup would nest the previous ones and grow without bound.
 DIR=/overlay/av5-backups
+HOLD=/overlay/av5-backups.hold
 mkdir -p "$DIR"
+chmod 700 "$DIR" 2>/dev/null
 case "$1" in
 list) ls -t "$DIR"/config-*.tar.gz 2>/dev/null; echo "(end of list)" ;;
 create)
+  # recover from an interrupted earlier create first
+  if [ -d "$HOLD" ]; then
+    mv "$HOLD"/config-*.tar.gz "$DIR"/ 2>/dev/null
+    rmdir "$HOLD" 2>/dev/null
+  fi
+  mkdir -p "$HOLD"
+  mv "$DIR"/config-*.tar.gz "$HOLD"/ 2>/dev/null
   f="$DIR/config-$(date +%Y%m%d%H%M%S).tar.gz"
-  sysupgrade -b "$f" || exit 1
+  if ! sysupgrade -b "$f"; then
+    rm -f "$f"
+    mv "$HOLD"/config-*.tar.gz "$DIR"/ 2>/dev/null
+    rmdir "$HOLD" 2>/dev/null
+    echo "ERROR backup failed" >&2
+    exit 1
+  fi
+  chmod 600 "$f" 2>/dev/null
+  mv "$HOLD"/config-*.tar.gz "$DIR"/ 2>/dev/null
+  rmdir "$HOLD" 2>/dev/null
   ls -t "$DIR"/config-*.tar.gz 2>/dev/null | tail -n +5 | xargs -r rm -f
   echo "created $f" ;;
 restore-latest)

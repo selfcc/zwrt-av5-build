@@ -55,9 +55,8 @@ upgrade)
 	# pre-flash image validation (no true signature by design: HTTPS+sha256)
 	sysupgrade -T "$TMP/sysupgrade.bin" || { echo "ERROR image test failed, abort (not flashed)"; exit 1; }
 	echo "image test ok"
-	mkdir -p /overlay/av5-backups
-	sysupgrade -b "/overlay/av5-backups/config-$(date +%Y%m%d%H%M%S).tar.gz" || { echo "ERROR backup failed, abort"; exit 1; }
-	ls -t /overlay/av5-backups/config-*.tar.gz 2>/dev/null | tail -n +5 | xargs -r rm -f
+	# av5-backup create: hold-aside anti-nesting, prune to 4, chmod 600
+	/usr/bin/av5-backup create || { echo "ERROR backup failed, abort"; exit 1; }
 	echo "from=$(cat /etc/av5-version) to=$(jget version) at=$(date '+%Y-%m-%d %H:%M:%S')" \
 		> /overlay/av5-ota-pending
 	echo "sha256+image test ok, flashing (keep config)..."

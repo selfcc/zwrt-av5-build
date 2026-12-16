@@ -48,8 +48,13 @@ fi
 /usr/bin/av5-rcd-dedupe
 
 # dropbear listen on all interfaces (not LAN only) so tailnet SSH works
+# key-only SSH (align N1 hardening, Rui 2026-12-16): password auth off.
+# Root password itself stays for LuCI and TTL serial console; TTL login
+# is independent of dropbear PasswordAuth.
 uci -q delete dropbear.@dropbear[0].Interface
 uci -q set dropbear.@dropbear[0].enable='1'
+uci -q set dropbear.@dropbear[0].PasswordAuth='off'
+uci -q set dropbear.@dropbear[0].RootPasswordAuth='off'
 uci -q commit dropbear
 
 # LuCI poll: mainstream upstream default (pollinterval 5s, charts 3s)
@@ -173,6 +178,18 @@ grep -qx '/overlay/nlbwmon/' /etc/sysupgrade.conf 2>/dev/null || echo '/overlay/
 # marker must survive sysupgrade, else first-boot-only defaults (incl.
 # default-off list) re-apply on every retained-config flash
 grep -qx '/etc/av5-defaults-applied' /etc/sysupgrade.conf 2>/dev/null || echo '/etc/av5-defaults-applied' >> /etc/sysupgrade.conf
+# backups + health history + persistent log must survive sysupgrade,
+# else the pre-flash backup is deleted by the flash it protects and
+# the fault evidence chain resets every version (2026-12-16 grill P0).
+# av5-backup create holds old backups aside while sysupgrade -b runs,
+# so preserved backups never nest inside new ones.
+for p in /overlay/av5-backups/ /overlay/av5-health-history.log \
+	/overlay/av5-system.log /overlay/av5-system.log.old \
+	/overlay/av5-ota-pending; do
+	grep -qx "$p" /etc/sysupgrade.conf 2>/dev/null || echo "$p" >> /etc/sysupgrade.conf
+done
+mkdir -p /overlay/av5-backups
+chmod 700 /overlay/av5-backups 2>/dev/null
 uci -q set nlbwmon.@nlbwmon[0].database_directory='/overlay/nlbwmon'
 uci -q commit nlbwmon
 
@@ -183,11 +200,11 @@ uci -q add_list dhcp.@dnsmasq[0].interface='guest'
 uci -q add_list dhcp.@dnsmasq[0].interface='tailscale'
 uci -q commit dhcp
 
-# HTTPS LuCI (self-signed via px5g, luci-ssl); HTTP kept, no redirect
+# HTTPS LuCI (self-signed via px5g, luci-ssl); force redirect (align N1)
 uci -q delete uhttpd.main.listen_https
 uci -q add_list uhttpd.main.listen_https='0.0.0.0:443'
 uci -q add_list uhttpd.main.listen_https='[::]:443'
-uci -q set uhttpd.main.redirect_https='0'
+uci -q set uhttpd.main.redirect_https='1'
 uci -q commit uhttpd
 
 # ksmbd USB share template (service default-off); drop stale fstab mount

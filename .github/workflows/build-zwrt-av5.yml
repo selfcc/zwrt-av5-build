@@ -132,7 +132,11 @@ jobs:
           # system menu: reboot (upstream order 90) stays bottom
           python3 -c "import json,sys; d=json.load(open('packages/luci-app-av5-ota/root/usr/share/luci/menu.d/luci-app-av5-ota.json')); sys.exit(0 if all(v.get('order',0)<90 for k,v in d.items() if k.startswith('admin/system/')) else 1)" || { echo "ERROR AV5 system menu order >= reboot(90)"; exit 1; }
           grep -qF "echo '/etc/av5-defaults-applied' >> /etc/sysupgrade.conf" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR marker preserve line missing"; exit 1; }
+          for p in /overlay/av5-backups/ /overlay/av5-health-history.log /overlay/av5-system.log; do grep -qF "$p" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR sysupgrade preserve missing: $p"; exit 1; }; done
+          grep -qF 'av5-backups.hold' zwrt/files/usr/bin/av5-backup || { echo "ERROR av5-backup hold-aside missing"; exit 1; }
+          grep -qF '/usr/bin/av5-backup create' zwrt/files/usr/bin/av5-ota || { echo "ERROR av5-ota backup delegation missing"; exit 1; }
           grep -qF '/usr/bin/av5-woe' packages/luci-app-av5-ota/htdocs/luci-static/resources/view/av5/services.js || { echo "ERROR WOE switch entry missing"; exit 1; }
+          for m in '°C' 'dBm' 'fmtTime'; do grep -qF "$m" packages/luci-app-av5-ota/htdocs/luci-static/resources/view/av5/health.js || { echo "ERROR health chart axis marker missing: $m"; exit 1; }; done
           test ! -e zwrt/files/etc/sysctl.d/99-av5-bbr.conf || { echo "ERROR BBR baked"; exit 1; }
           # hotfix solidification markers
           grep -qF '#cbi-wireless .cbi-tabmenu{overflow-x:auto!important' zwrt/files/www/luci-static/av5-top.js || { echo "ERROR tab overflow fix missing"; exit 1; }

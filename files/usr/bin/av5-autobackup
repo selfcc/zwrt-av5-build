@@ -1,6 +1,5 @@
 #!/bin/sh
 # Weekly config auto-backup, only when enabled in /etc/config/av5.
+# Delegates to av5-backup create (hold-aside anti-nesting + prune 4).
 [ "$(uci -q get av5.autobackup.enabled)" = "1" ] || exit 0
-mkdir -p /overlay/av5-backups
-sysupgrade -b "/overlay/av5-backups/config-$(date +%Y%m%d%H%M%S).tar.gz" || exit 1
-ls -t /overlay/av5-backups/config-*.tar.gz 2>/dev/null | tail -n +5 | xargs -r rm -f
+exec /usr/bin/av5-backup create

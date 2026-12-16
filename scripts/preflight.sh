@@ -67,9 +67,26 @@ sys.exit(0 if all(v.get('order',0)<90 for k,v in d.items() if k.startswith('admi
 PYEOF
 grep -qF "echo '/etc/av5-defaults-applied' >> /etc/sysupgrade.conf" files/etc/uci-defaults/99-av5-defaults \
   || err "marker sysupgrade preserve line missing"
+# backups/health/log survive sysupgrade; create holds old backups aside
+for p in /overlay/av5-backups/ /overlay/av5-health-history.log /overlay/av5-system.log; do
+  grep -qF "$p" files/etc/uci-defaults/99-av5-defaults \
+    || err "sysupgrade preserve missing: $p"
+done
+grep -qF 'av5-backups.hold' files/usr/bin/av5-backup \
+  || err "av5-backup hold-aside anti-nesting missing"
+grep -qF '/usr/bin/av5-backup create' files/usr/bin/av5-ota \
+  || err "av5-ota must delegate backup to av5-backup create"
+grep -qF '/usr/bin/av5-backup create' files/usr/bin/av5-autobackup \
+  || err "av5-autobackup must delegate to av5-backup create"
 
 grep -qF '/usr/bin/av5-woe' packages/luci-app-av5-ota/htdocs/luci-static/resources/view/av5/services.js \
   || err "WOE switch entry missing in services page"
+
+# health history chart must keep axis units + time labels (2026-12-16)
+for m in '°C' 'dBm' 'fmtTime'; do
+  grep -qF "$m" packages/luci-app-av5-ota/htdocs/luci-static/resources/view/av5/health.js \
+    || err "health chart axis marker missing: $m"
+done
 
 test ! -e files/etc/sysctl.d/99-av5-bbr.conf || err "BBR baked (定版 cubic)"
 
