@@ -113,6 +113,12 @@ jobs:
             grep -qE "^CONFIG_PACKAGE_$pkg=y" zwrt/.config || { echo "ERROR spare $pkg missing"; exit 1; }
           done
           grep -q "pon.main.enabled='1'" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR PON enabled migration missing"; exit 1; }
+          [ "$(cat zwrt/files/etc/modules.d/32-zte-npu-pon 2>/dev/null)" = "npu-pon initial_mode=6 disable_tx=0" ] || { echo "ERROR PON baked initial_mode line mismatch"; exit 1; }
+          test -f zwrt/files/lib/preinit/86_av5_pon_project || { echo "ERROR preinit PON projection hook missing"; exit 1; }
+          grep -q "av5_pon_project" zwrt/files/lib/preinit/86_av5_pon_project || { echo "ERROR preinit PON projection function missing"; exit 1; }
+          grep -qF 'initial_mode=$mode_id' zwrt/files/lib/preinit/86_av5_pon_project || { echo "ERROR preinit PON projection must map selected mode"; exit 1; }
+          grep -qF 'boot_hook_add preinit_main av5_pon_project' zwrt/files/lib/preinit/86_av5_pon_project || { echo "ERROR preinit PON projection hook registration missing"; exit 1; }
+          sh scripts/test-pon-project.sh || { echo "ERROR PON projection unit tests failed"; exit 1; }
           grep -q "zte_fttr.global.auto_bridge='0'" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR FTTR auto_bridge guard missing"; exit 1; }
           test -x zwrt/files/usr/bin/av5-woe || { echo "ERROR av5-woe backend missing"; exit 1; }
           grep -q "av5_woe_project" zwrt/files/lib/preinit/85_av5_woe_off || { echo "ERROR preinit respect-S missing"; exit 1; }

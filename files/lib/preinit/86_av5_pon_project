@@ -1,0 +1,100 @@
+# Project the selected PON mode into the npu-pon module parameters
+# before kmodloader, so every cold boot starts in the selected mode
+# instead of the driver default (initial_mode=-1 -> XG-PON) with a
+# later userspace switch back (Rui decision: default GPON, polling
+# opt-in default off, manual choice wins; 2026-12-16 gap closure).
+#
+# Why preinit and not a one-time modules.d write: upstream
+# sync_npu_pon_initial_mode() in S45 zte-pond deliberately strips
+# initial_mode on dual-BoB boards (G7615AV5) after bring-up, so a
+# written-back projection survives exactly one boot. Re-projecting
+# here, after overlay mount and before kmodloader (same pattern as
+# 85_av5_woe_off), makes the projection hold on every boot without
+# touching upstream scripts.
+#
+# Source of truth is UCI pon.main.mode / pon.main.enabled, read
+# directly from the merged config (no uci call in preinit, awk is
+# scoped to the pon 'main' section only). Manual mode picks and
+# polling locks both persist into pon.main.mode, so they are picked
+# up automatically on the next boot; nothing is hard-coded to GPON
+# once a selection exists.
+#
+# Factory / first boot (no av5-defaults marker yet): the rom pon
+# config still carries upstream defaults (xgpon, master switch off),
+# so project the AV5 factory default instead: GPON, TX enabled.
+# Marker present but config missing/corrupt: mode falls back to
+# GPON, TX stays dark (missing enabled = off, upstream master
+# switch semantics) until the user re-enables it.
+#
+# Mode ids per upstream driver MODULE_PARM_DESC (420 patch):
+# 0=epon 1=10gepon_asym 4=10gepon_sym 6=gpon 7=xgpon 8=xgspon.
+# Aliases mirror upstream parse_known_pon_mode().
+# NOTE: early GPON probe on dual-BoB optics (I2C/calibration timing)
+# is not yet proven on this unit; acceptance requires controlled
+# cold-boot A/B (direct mode=6, no mode=7 segment, O5, RX/TX,
+# calibration source, PPPoE ready time, dark-boot re-enable without
+# reboot, xgpon direct-boot regression) before release. See
+# av5-flash/pon-initial-mode-projection-20261216.md.
+# AV5_PON_* path overrides exist only for scripts/test-pon-project.sh;
+# the preinit environment comes from kernel/init, not external input.
+av5_pon_project() {
+	local cfg="${AV5_PON_CFG:-/etc/config/pon}"
+	local marker="${AV5_PON_MARKER:-/etc/av5-defaults-applied}"
+	local mod_file="${AV5_PON_MOD_FILE:-/etc/modules.d/32-zte-npu-pon}"
+	local mode="gpon" enabled="0" parsed="" mode_id="6" disable_tx="1"
+	local want="" cur=""
+
+	[ -w /etc ] || return 0
+	if [ ! -f "$marker" ]; then
+		mode="gpon"
+		enabled="1"
+	elif [ -r "$cfg" ]; then
+		parsed=$(awk '
+			function stripq(s) {
+				gsub(/\r$/, "", s)
+				gsub(/^['\''"]|['\''"]$/, "", s)
+				return s
+			}
+			$1 == "config" {
+				in_main = ($2 == "pon" && stripq($3) == "main")
+				next
+			}
+			in_main && $1 == "option" && $2 == "mode" {
+				mode = stripq($3)
+			}
+			in_main && $1 == "option" && $2 == "enabled" {
+				enabled = stripq($3)
+			}
+			END { printf "%s\t%s", mode, enabled }
+		' "$cfg" 2>/dev/null)
+		mode=$(printf '%s' "$parsed" | cut -f1)
+		enabled=$(printf '%s' "$parsed" | cut -f2)
+		[ -n "$mode" ] || mode="gpon"
+	fi
+
+	case "$(printf '%s' "$mode" | tr 'A-Z' 'a-z')" in
+	0|epon|epon-1g|1gepon) mode_id="0" ;;
+	1|10gepon|10gepon_asym|10gepon-asym|epon-10g|xepon) mode_id="1" ;;
+	4|10gepon_sym|10gepon-sym) mode_id="4" ;;
+	6|gpon|2.5g-gpon) mode_id="6" ;;
+	7|xgpon|xg-pon|10gpon) mode_id="7" ;;
+	8|xgspon|xgs-pon) mode_id="8" ;;
+	*) mode_id="6" ;;
+	esac
+	case "$(printf '%s' "$enabled" | tr 'A-Z' 'a-z')" in
+	1|true|yes|on|enabled) disable_tx="0" ;;
+	*) disable_tx="1" ;;
+	esac
+
+	want="npu-pon initial_mode=$mode_id disable_tx=$disable_tx"
+	cur=$(cat "$mod_file" 2>/dev/null)
+	if [ "$cur" != "$want" ]; then
+		mkdir -p "$(dirname "$mod_file")" 2>/dev/null
+		if printf '%s\n' "$want" > "$mod_file.av5tmp" 2>/dev/null; then
+			mv -f "$mod_file.av5tmp" "$mod_file" 2>/dev/null || \
+				rm -f "$mod_file.av5tmp" 2>/dev/null
+		fi
+	fi
+	return 0
+}
+boot_hook_add preinit_main av5_pon_project

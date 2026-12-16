@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased (accumulating, not compiled/flashed)
+- PON initial-mode projection: baked `32-zte-npu-pon` starts GPON
+  direct (`initial_mode=6 disable_tx=0`); preinit hook
+  `86_av5_pon_project` re-projects UCI `pon.main.mode`/`enabled`
+  before kmodloader on every boot (upstream S45 strips
+  initial_mode on dual-BoB after bring-up, so write-back alone
+  survives one boot). Manual picks and polling locks persist via
+  pon.main.mode and are followed automatically; factory default
+  GPON, polling still opt-in default off. Early GPON probe on
+  dual-BoB optics needs controlled cold-boot A/B acceptance
+  (direct mode=6, no mode=7 segment, O5, RX/TX, calibration,
+  PPPoE ready time) before release.
+
 ## v20261216.1 (2026-12-16) - first-boot autostart, menu/WOE regressions fixed
 - Baked rc.d links (tailscale/sysntpd/nlbwmon/fixups/pon-auto/conflict-guard):
   enable-only in uci-defaults missed first boot after sysupgrade.

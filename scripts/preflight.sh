@@ -34,6 +34,20 @@ done
 # PON / FTTR guards, WOE backend + default
 grep -q "pon.main.enabled='1'" files/etc/uci-defaults/99-av5-defaults \
   || err "PON enabled migration missing"
+# PON initial-mode projection: baked factory line is GPON direct, and
+# the preinit hook re-projects UCI pon.main.mode/enabled every boot
+# (upstream S45 strips initial_mode on dual-BoB after bring-up, so a
+# one-time write-back would survive exactly one boot)
+[ "$(cat files/etc/modules.d/32-zte-npu-pon 2>/dev/null)" = "npu-pon initial_mode=6 disable_tx=0" ] \
+  || err "PON baked initial_mode line mismatch (factory must start GPON)"
+test -f files/lib/preinit/86_av5_pon_project || err "preinit PON projection hook missing"
+grep -q "av5_pon_project" files/lib/preinit/86_av5_pon_project \
+  || err "preinit PON projection function missing"
+grep -qF "initial_mode=\$mode_id" files/lib/preinit/86_av5_pon_project \
+  || err "preinit PON projection must map selected mode, not hard-code GPON"
+grep -qF "boot_hook_add preinit_main av5_pon_project" files/lib/preinit/86_av5_pon_project \
+  || err "preinit PON projection hook registration missing"
+sh scripts/test-pon-project.sh >/dev/null || err "PON projection unit tests failed"
 grep -q "zte_fttr.global.auto_bridge='0'" files/etc/uci-defaults/99-av5-defaults \
   || err "FTTR auto_bridge guard missing"
 test -x files/usr/bin/av5-woe || err "av5-woe backend missing"
