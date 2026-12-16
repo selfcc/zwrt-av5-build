@@ -44,7 +44,7 @@ av5_pon_project() {
 	local mode="gpon" enabled="0" parsed="" mode_id="6" disable_tx="1"
 	local want="" cur=""
 
-	[ -w /etc ] || return 0
+	[ -n "${AV5_PON_MOD_FILE:-}" ] || [ -w /etc ] || return 0
 	if [ ! -f "$marker" ]; then
 		mode="gpon"
 		enabled="1"
