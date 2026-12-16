@@ -19,6 +19,11 @@ if uci -q show flowproxy 2>/dev/null | grep -qiE 'domain_direct[^=]*=.+[^'"'"'[:
 fp_ad=0; on flowproxy.config.adblock_enabled && fp_ad=1
 [ "$(uci -q get flowproxy.@flowproxy[0].adblock_enabled 2>/dev/null)" = "1" ] && fp_ad=1
 
+fp_assist=0; on flowproxy.global.npu_offload_assist && fp_assist=1
+[ "$(uci -q get flowproxy.@flowproxy[0].npu_offload_assist 2>/dev/null)" = "1" ] && fp_assist=1
+if [ "$fp" = 1 ] && [ "$fp_assist" = 1 ]; then
+  echo "A FlowProxy NPU assist 已开，会自动打开硬件卸载 flow_offloading_hw，确认后再开"
+fi
 if [ "$fp" = 1 ] && svc_on mwan3; then
   echo "S FlowProxy 与 mwan3 标记重叠，请先关闭 mwan3"
 fi

@@ -11,3 +11,6 @@ config pon 'pon'
 
 config woe 'woe'
 	option enabled '0'
+
+config lab 'lab'
+	option enabled '0'

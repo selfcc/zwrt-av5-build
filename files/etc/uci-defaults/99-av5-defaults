@@ -70,7 +70,7 @@ for h in /usr/share/ucode/luci/template/themes/*/footer.ut \
 	[ -f "$h" ] || continue
 	grep -q 'av5-top.js' "$h" 2>/dev/null && continue
 	grep -q '</body>' "$h" 2>/dev/null || continue
-	sed -i 's|</body>|<script src="/luci-static/av5-top.js?v=20261216.0345"></script></body>|' "$h" 2>/dev/null || true
+	sed -i 's|</body>|<script src="/luci-static/av5-top.js?v=20261217.0210"></script></body>|' "$h" 2>/dev/null || true
 done
 
 # LuCI resource cache-bust: view JS is loaded as <name>.js?v=<resource_version>
@@ -78,7 +78,7 @@ done
 # static per firmware build. Hotfixing a view file without bumping it leaves
 # browsers running the cached old JS (2026-12-15 hosts buttons incident).
 # Bump AV5_RES_VER on every view/static hotfix; sed normalises any old suffix.
-AV5_RES_VER=20261216.0345
+AV5_RES_VER=20261217.0210
 for h in /usr/share/ucode/luci/template/themes/argon/head.ut; do
 	[ -f "$h" ] || continue
 	sed -i "s|?v={{ version.luciversion }}\(-av5\.[0-9.]*\)\?\"|?v={{ version.luciversion }}-av5.$AV5_RES_VER\"|g" "$h" 2>/dev/null || true
@@ -360,6 +360,23 @@ if [ ! -f "$MARKER" ]; then
 	uci -q set network.lan.ipaddr='192.168.0.1'
 	uci -q set network.lan.netmask='255.255.255.0'
 	uci -q commit network
+
+	# Hardware flow offload first-boot default OFF (2026-12-16 WiFi
+	# downlink blackhole with WOE off + D15 on + HW on; upstream
+	# 98-sr1010-defaults sets HW=1 earlier in uci-defaults order,
+	# this marker block runs after it and wins on first boot).
+	# Software offload stays on. Retained-config upgrades keep the
+	# user's choice; the 742 kernel gate makes HW-on safe for WiFi
+	# once proven, then this default can be revisited.
+	uci -q set firewall.@defaults[0].flow_offloading='1'
+	uci -q set firewall.@defaults[0].flow_offloading_hw='0'
+	uci -q commit firewall
+	# FlowProxy NPU assist first-boot default OFF: upstream default
+	# 1 silently re-enables flow_offloading_hw when FlowProxy starts
+	# (sync_npu_fw4_offload, only ever turns it on). User may opt in
+	# on the FlowProxy page; conflict-check warns while it is on.
+	uci -q set flowproxy.global.npu_offload_assist='0'
+	uci -q commit flowproxy
 
 	# LAN DHCP on (v4+v6+RA)
 	uci -q set dhcp.lan.dhcpv4='server'

@@ -13,7 +13,7 @@ permissions:
 env:
   UPSTREAM: https://github.com/fxfall/ZWRT.git
   UPSTREAM_SHA: 85b130b6fa00439f354bc17342e675c23a763970
-  VERSION: v20261216.1
+  VERSION: v20261217.1
 
 jobs:
   build:
@@ -59,6 +59,13 @@ jobs:
           git fetch -q --depth 1 origin "$UPSTREAM_SHA"
           git checkout -q FETCH_HEAD
           git rev-parse HEAD
+
+      - name: Inject local kernel patches (742 wifi flow gate)
+        run: |
+          cp -v patches/*.patch zwrt/target/linux/zte/patches-7.3/
+          ls zwrt/target/linux/zte/patches-7.3/74*.patch
+          grep -qF 'READ_ONCE(eth->wifi_woe_hw_active)' patches/742-net-zx279133-wifi-flow-gate.patch || { echo "ERROR 742 gate condition missing"; exit 1; }
+          grep -qF 'return ZX279133_FLOW_PORT_NONE;' patches/742-net-zx279133-wifi-flow-gate.patch || { echo "ERROR 742 gate refusal missing"; exit 1; }
 
       - name: Drop Mesh from DEVICE_PACKAGES (not retained, resident)
         run: |
@@ -135,8 +142,24 @@ jobs:
           for l in S30tailscale S30sysntpd S12av5-fixups S60nlbwmon S90pon-auto S99av5-conflict-guard; do
             test -L "zwrt/files/etc/rc.d/$l" || { echo "ERROR baked rc.d link missing: $l"; exit 1; }
           done
-          # system menu: reboot (upstream order 90) stays bottom
-          python3 -c "import json,sys; d=json.load(open('packages/luci-app-av5-ota/root/usr/share/luci/menu.d/luci-app-av5-ota.json')); sys.exit(0 if all(v.get('order',0)<90 for k,v in d.items() if k.startswith('admin/system/')) else 1)" || { echo "ERROR AV5 system menu order >= reboot(90)"; exit 1; }
+          # system menu respects upstream order (Rui 2026-12-16):
+          # AV5 items sit after upstream reboot(90), exact orders pinned
+          python3 -c "import json,sys; d=json.load(open('packages/luci-app-av5-ota/root/usr/share/luci/menu.d/luci-app-av5-ota.json')); want={'admin/system/av5-wizard':91,'admin/system/av5-ota':92,'admin/system/av5-services':93}; sys.exit(0 if all(d[k]['order']==v for k,v in want.items()) else 1)" || { echo "ERROR AV5 system menu order not upstream-respecting 91/92/93"; exit 1; }
+          # LAN factory default gate (mirror preflight, de806c0)
+          grep -qF "network.lan.ipaddr='192.168.0.1'" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR LAN default 192.168.0.1 missing"; exit 1; }
+          awk '/first-boot defaults only/{f=1} f&&/network.lan.ipaddr/{found=1} END{exit !found}' zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR LAN default outside marker gate"; exit 1; }
+          # hardware offload first-boot default off + FlowProxy assist off
+          grep -qF "flow_offloading_hw='0'" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR flow_offloading_hw first-boot 0 missing"; exit 1; }
+          grep -qF "npu_offload_assist='0'" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR FlowProxy assist first-boot 0 missing"; exit 1; }
+          grep -q 'npu_offload_assist' zwrt/files/usr/bin/av5-conflict-check || { echo "ERROR conflict-check assist coverage missing"; exit 1; }
+          # lab entry invariants (lan4 hard gate)
+          test -x zwrt/files/usr/bin/av5-lab-apply || { echo "ERROR av5-lab-apply missing"; exit 1; }
+          test -f zwrt/files/etc/uci-defaults/99-av5-lab || { echo "ERROR 99-av5-lab missing"; exit 1; }
+          grep -qF '192.168.0.251' zwrt/files/usr/bin/av5-lab-apply || { echo "ERROR lab lan4 address missing"; exit 1; }
+          grep -qE 'flow_offloading|zte_woe_en|wifi_d15_en' zwrt/files/usr/bin/av5-lab-apply && { echo "ERROR lab-apply touches experiment variables"; exit 1; }
+          grep -qE '@(device|zone)\[[0-9]' zwrt/files/usr/bin/av5-lab-apply && { echo "ERROR lab-apply index assumption"; exit 1; }
+          sh scripts/test-lab-apply.sh || { echo "ERROR lab-apply mock tests failed"; exit 1; }
+          for p in /etc/tailscale/ /etc/av5-defaults-applied /overlay/av5-backups/; do grep -qx "$p" zwrt/files/etc/sysupgrade.conf || { echo "ERROR baked sysupgrade.conf missing: $p"; exit 1; }; done
           grep -qF "echo '/etc/av5-defaults-applied' >> /etc/sysupgrade.conf" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR marker preserve line missing"; exit 1; }
           for p in /overlay/av5-backups/ /overlay/av5-health-history.log /overlay/av5-system.log; do grep -qF "$p" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR sysupgrade preserve missing: $p"; exit 1; }; done
           grep -qF 'av5-backups.hold' zwrt/files/usr/bin/av5-backup || { echo "ERROR av5-backup hold-aside missing"; exit 1; }

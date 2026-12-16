@@ -1,6 +1,35 @@
 # Changelog
 
-## Unreleased (accumulating, not compiled/flashed)
+## v20261217.1 (2026-12-17) - wifi flow gate, lab entry, accumulated batch
+- WiFi flow gate (local kernel patch 742, not submitted upstream):
+  `zx279133_flow_dev_vlan_port()` refuses WiFi flow admission while
+  WOE is inactive (`ZX279133_FLOW_PORT_NONE`), so fnoffload returns
+  -EOPNOTSUPP and WiFi flows stay on the software flowtable in both
+  directions; wired LAN/PON keep hardware offload. Fixes the
+  WOE-off + D15-on + HW-on WiFi downlink blackhole without giving
+  up wired hardware offload. Workflow injects patches/ into the
+  upstream patch stack and fails fast on marker drift.
+- Hardware offload first-boot default OFF (`flow_offloading_hw=0`,
+  software offload on; upstream 98-sr1010 sets HW=1 earlier in
+  uci-defaults order, the marker block wins on first boot) until
+  the 742 gate is proven on-device; retained upgrades keep the
+  user's choice. FlowProxy `npu_offload_assist` first-boot default
+  OFF (upstream 1 silently re-enables HW on FlowProxy start);
+  conflict-check warns while assist is on.
+- Lab entry invariants (`av5-lab-apply`, `av5.lab.enabled`):
+  idempotent, no-op in production; pins lan4=192.168.0.251/24 lab
+  uplink, experiment LAN 192.168.10.1/24, guest 192.168.12.1/24
+  disabled, optical WAN kept auto=0, no RA/DHCP leak upstream.
+  A retained labwan interface migrates the flag on, so a
+  retained-config flash self-heals the entry. Configured SSID/key
+  and experiment variables (HW/WOE/D15) are never touched;
+  factory/open WLAN is disabled. mock-uci tests in preflight+CI.
+- Baked `/etc/sysupgrade.conf` keep list (tailscale state, defaults
+  marker, backups, health/log, nlbwmon) so retention no longer
+  depends on overlay-appended lines surviving.
+- System menu respects upstream order (Rui 2026-12-16): AV5 items
+  91/92/93 after upstream reboot(90); order<90 gates replaced.
+- Accumulated since v20261216.1, first compiled in this version:
 - P2-12 log layering (local part): persistent log ~3 days by native
   size rotation only, `log_size` 4096 -> 1024 (1MB + 1MB .old);
   daily `av5-log-rotate` whole-file rewrite removed (script deleted,
@@ -20,6 +49,13 @@
   dual-BoB optics needs controlled cold-boot A/B acceptance
   (direct mode=6, no mode=7 segment, O5, RX/TX, calibration,
   PPPoE ready time) before release.
+
+- Health chart XY axes (temperature degC / RX dBm dual axis, time
+  labels, NaN breaks), backup retention anti-nesting with hold-aside
+  and 4-copy cap, management aligned with N1 (forced HTTPS,
+  key-only SSH; root password stays for LuCI/TTL).
+- LAN factory default 192.168.0.1/24 (scheme A, marker-gated first
+  boot only; retained-config upgrades never rewrite a chosen LAN).
 
 ## v20261216.1 (2026-12-16) - first-boot autostart, menu/WOE regressions fixed
 - Baked rc.d links (tailscale/sysntpd/nlbwmon/fixups/pon-auto/conflict-guard):

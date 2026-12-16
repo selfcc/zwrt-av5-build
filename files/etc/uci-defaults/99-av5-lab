@@ -1,0 +1,9 @@
+#!/bin/sh
+# Lab entry invariants after sysupgrade / first boot. Runs after
+# 99-av5-defaults (alphabetical uci-defaults order), before network
+# and firewall start, so lan4 never comes up as a bridge member on
+# the production segment. No-op in production mode.
+# av5-lab-apply migrates av5.lab.enabled=1 when a retained labwan
+# interface proves lab mode, then re-pins lan4=192.168.0.251 etc.
+/usr/bin/av5-lab-apply
+exit 0

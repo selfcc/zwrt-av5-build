@@ -4,6 +4,9 @@ START=12
 STOP=89
 
 start() {
+	# lab entry invariants first (no-op unless av5.lab.enabled=1),
+	# before network/firewall read the config
+	/usr/bin/av5-lab-apply
 	/usr/bin/av5-netfix
 	# rc.d double links (S30+S80 tailscale, S30+S98 sysntpd from retained
 	# overlay after START renumbering): keep only the START-matching link

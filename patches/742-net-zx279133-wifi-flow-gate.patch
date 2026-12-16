@@ -1,0 +1,31 @@
+From: AV5 local patch (not submitted upstream)
+Subject: [PATCH] net: zx279133: refuse WiFi hardware flows while WOE inactive
+
+The MTK WiFi vport exists when either WOE is active or wifi_d15_en
+is set, but D15 alone does not deliver NPU hardware flows to WLAN:
+with WOE off, D15 on and flow_offloading_hw on, WiFi downlink
+blackholes while association and DHCP still work.  Refuse flow
+admission for WiFi devices while WOE is inactive so fnoffload
+returns -EOPNOTSUPP and the flow stays on the software flowtable.
+Both directions resolve through this helper, so refusal is atomic
+(no half-offload); wired LAN/PON ports are unaffected and keep
+hardware offload.  Matches the QCA backend and L2 bridge admission,
+which already require wifi_woe_hw_active.
+
+--- a/drivers/net/ethernet/zte/zx279133-offload-api.c
++++ b/drivers/net/ethernet/zte/zx279133-offload-api.c
+@@ -660,6 +660,14 @@ zx279133_flow_dev_vlan_port(struct zx279133_eth *eth, struct net_device *dev,
+ 
+ 		if (!zx279133_wifi_dev_vport(eth, dev, &wifi_vport,
+ 					     &wifi_wan)) {
++			/* WOE inactive: the D15 vport alone cannot
++			 * deliver hardware flows to WLAN.  Refuse
++			 * admission so the flow stays on the software
++			 * flowtable instead of blackholing downlink. */
++			if (!READ_ONCE(eth->wifi_woe_hw_active)) {
++				*gemport = 0;
++				return ZX279133_FLOW_PORT_NONE;
++			}
+ 			*gemport = wifi_vport;
+ 			if (wifi_wan) {
+ 				if (pon_tcont && eth->multi_port_mode)

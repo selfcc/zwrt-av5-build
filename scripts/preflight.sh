@@ -80,12 +80,57 @@ done
 [ "$(readlink files/etc/rc.d/S30tailscale)" = "../init.d/tailscale" ] \
   || err "S30tailscale target wrong"
 
-# system menu: reboot (upstream order 90) stays bottom; AV5 items before it
-python3 - <<'PYEOF' || err "AV5 system menu order >= reboot(90)"
+# system menu respects upstream order (Rui 2026-12-16, cancels
+# reboot-always-bottom): AV5 items after upstream reboot(90)
+python3 - <<'PYEOF' || err "AV5 system menu order not 91/92/93"
 import json,sys
 d=json.load(open('packages/luci-app-av5-ota/root/usr/share/luci/menu.d/luci-app-av5-ota.json'))
-sys.exit(0 if all(v.get('order',0)<90 for k,v in d.items() if k.startswith('admin/system/')) else 1)
+want={'admin/system/av5-wizard':91,'admin/system/av5-ota':92,
+      'admin/system/av5-services':93}
+sys.exit(0 if all(d[k]['order']==v for k,v in want.items()) else 1)
 PYEOF
+# 742 wifi flow gate patch + workflow injection
+test -f patches/742-net-zx279133-wifi-flow-gate.patch \
+  || err "742 patch missing"
+grep -qF 'READ_ONCE(eth->wifi_woe_hw_active)' \
+  patches/742-net-zx279133-wifi-flow-gate.patch || err "742 gate condition"
+grep -qF 'return ZX279133_FLOW_PORT_NONE;' \
+  patches/742-net-zx279133-wifi-flow-gate.patch || err "742 gate refusal"
+grep -qF 'cp -v patches/*.patch zwrt/target/linux/zte/patches-7.3/' \
+  .github/workflows/build-zwrt-av5.yml || err "workflow patch injection missing"
+# hardware offload + FlowProxy assist first-boot defaults off,
+# inside the marker gate (retained upgrades keep user choice)
+grep -qF "flow_offloading_hw='0'" files/etc/uci-defaults/99-av5-defaults \
+  || err "flow_offloading_hw first-boot 0 missing"
+awk '/first-boot defaults only/{f=1} f&&/flow_offloading_hw/{found=1} END{exit !found}' \
+  files/etc/uci-defaults/99-av5-defaults \
+  || err "flow_offloading_hw default outside marker gate"
+grep -qF "npu_offload_assist='0'" files/etc/uci-defaults/99-av5-defaults \
+  || err "FlowProxy assist first-boot 0 missing"
+grep -q 'npu_offload_assist' files/usr/bin/av5-conflict-check \
+  || err "conflict-check assist coverage missing"
+# lab entry invariants: script, uci-defaults hook, mock tests,
+# no experiment-variable writes, no section-index assumptions
+test -x files/usr/bin/av5-lab-apply || err "av5-lab-apply missing"
+test -f files/etc/uci-defaults/99-av5-lab || err "99-av5-lab missing"
+grep -qF '192.168.0.251' files/usr/bin/av5-lab-apply \
+  || err "lab lan4 address missing"
+grep -qE 'flow_offloading|zte_woe_en|wifi_d15_en' files/usr/bin/av5-lab-apply \
+  && err "lab-apply touches experiment variables"
+grep -qE '@(device|zone)\[[0-9]' files/usr/bin/av5-lab-apply \
+  && err "lab-apply section index assumption"
+grep -q "option enabled '0'" files/etc/config/av5 \
+  || err "av5 lab/woe default 0 missing"
+grep -A1 "config lab" files/etc/config/av5 | grep -q "enabled '0'" \
+  || err "av5.lab default 0 missing"
+sh scripts/test-lab-apply.sh >/dev/null || err "lab-apply mock tests failed"
+# baked sysupgrade keep list (tailscale/marker/backups chain fix)
+for p in /etc/tailscale/ /etc/av5-defaults-applied /overlay/av5-backups/ \
+         /overlay/av5-health-history.log /overlay/av5-system.log \
+         /overlay/nlbwmon/; do
+  grep -qx "$p" files/etc/sysupgrade.conf \
+    || err "baked sysupgrade.conf missing: $p"
+done
 grep -qF "echo '/etc/av5-defaults-applied' >> /etc/sysupgrade.conf" files/etc/uci-defaults/99-av5-defaults \
   || err "marker sysupgrade preserve line missing"
 # backups/health/log survive sysupgrade; create holds old backups aside
