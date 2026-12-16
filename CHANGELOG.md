@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased (accumulating, not compiled/flashed)
+- P2-12 log layering (local part): persistent log ~3 days by native
+  size rotation only, `log_size` 4096 -> 1024 (1MB + 1MB .old);
+  daily `av5-log-rotate` whole-file rewrite removed (script deleted,
+  cron line migrated out on upgrade); health sample trims only when
+  over the 336-line cap instead of rewriting every 30min. NAND log
+  writes drop from ~1.4GB/yr to ~0.3GB/yr. Longer history: N1 disk
+  (own log 10MB+10MB landed 2026-12-16; AV5 remote syslog pending
+  receiver choice, native logd cannot separate remote streams).
 - PON initial-mode projection: baked `32-zte-npu-pon` starts GPON
   direct (`initial_mode=6 disable_tx=0`); preinit hook
   `86_av5_pon_project` re-projects UCI `pon.main.mode`/`enabled`

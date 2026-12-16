@@ -9,4 +9,8 @@ PCT=$(df /overlay | tail -1 | awk '{gsub(/%/,"",$5); print $5}')
 HW=$(sed -n 's/.* hw=\([0-9]*\).*/\1/p' /proc/net/nf_flowtable_summary 2>/dev/null)
 SW=$(sed -n 's/.* sw=\([0-9]*\).*/\1/p' /proc/net/nf_flowtable_summary 2>/dev/null)
 echo "$(date +%s) ${TEMP:-na} ${RX:-na} ${LOAD:-na} ${PCT:-na} ${HW:-na} ${SW:-na}" >> "$LOG"
-tail -n 336 "$LOG" > "$LOG.tmp" 2>/dev/null && mv "$LOG.tmp" "$LOG"
+# trim only when over cap (P2-12): rewriting the whole file every
+# sample was ~0.55MB/day of NAND write amplification for an 11KB file
+if [ "$(wc -l < "$LOG" 2>/dev/null || echo 0)" -gt 336 ]; then
+	tail -n 336 "$LOG" > "$LOG.tmp" 2>/dev/null && mv "$LOG.tmp" "$LOG"
+fi

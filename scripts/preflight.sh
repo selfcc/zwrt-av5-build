@@ -109,6 +109,18 @@ for m in '°C' 'dBm' 'fmtTime'; do
     || err "health chart axis marker missing: $m"
 done
 
+# P2-12 log layering: local ~3d native rotation 1MB+1MB, no daily
+# whole-file rewrite, health trim only when over cap (2026-12-16)
+[ "$(grep -c "log_size='1024'" files/etc/uci-defaults/99-av5-defaults)" = "2" ] \
+  || err "log_size 1024 must be set in both first-boot and upgrade paths"
+grep -q "log_size='4096'" files/etc/uci-defaults/99-av5-defaults \
+  && err "log_size 4096 residue (P2-12)"
+test ! -e files/usr/bin/av5-log-rotate || err "av5-log-rotate must stay removed (P2-12)"
+grep -qF "sed -i '/av5-log-rotate/d' /etc/crontabs/root" files/etc/uci-defaults/99-av5-defaults \
+  || err "av5-log-rotate cron migration missing"
+grep -qF -- '-gt 336' files/usr/bin/av5-health-sample \
+  || err "health-sample must trim only when over cap"
+
 test ! -e files/etc/sysctl.d/99-av5-bbr.conf || err "BBR baked (定版 cubic)"
 
 # hotfix solidification markers (fixed strings, no regex surprises)

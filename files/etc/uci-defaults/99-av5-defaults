@@ -98,10 +98,11 @@ grep -q 'av5-health-sample' /etc/crontabs/root || \
 	echo '*/30 * * * * /usr/bin/av5-health-sample' >> /etc/crontabs/root
 grep -q 'av5-autobackup' /etc/crontabs/root || \
 	echo '30 4 * * 0 /usr/bin/av5-autobackup' >> /etc/crontabs/root
-# log retention: keep last 7 days (av5-log-rotate), drop legacy tail-trim
+# log retention ~3 days by native size rotation only (P2-12, 2026-12-16):
+# log_size=1024 -> 1MB + 1MB .old, rename-only, no daily whole-file
+# rewrite (av5-log-rotate removed; drop its cron line on upgrades)
 sed -i '/tail -n 2000 \/overlay\/av5-system.log/d' /etc/crontabs/root
-grep -q 'av5-log-rotate' /etc/crontabs/root || \
-	echo '0 5 * * * /usr/bin/av5-log-rotate' >> /etc/crontabs/root
+sed -i '/av5-log-rotate/d' /etc/crontabs/root
 
 # time sync: domestic NTP sources, sysntpd on (PON/tailscale do not block on it)
 uci -q set system.ntp.enabled='1'
@@ -373,10 +374,10 @@ if [ ! -f "$MARKER" ]; then
 	# timezone
 	uci -q set system.@system[0].zonename='Asia/Shanghai'
 	uci -q set system.@system[0].timezone='CST-8'
-	# persistent log on overlay, last 7 days (av5-log-rotate daily;
-	# 4096KB rotation size so a busy week is not dropped by size first)
+	# persistent log on overlay, ~3 days: native size rotation
+	# 1024KB + .old (P2-12); longer history lives on N1 disk
 	uci -q set system.@system[0].log_file='/overlay/av5-system.log'
-	uci -q set system.@system[0].log_size='4096'
+	uci -q set system.@system[0].log_size='1024'
 	uci -q commit system
 
 	# factory SSIDs only when unconfigured (empty/rom-default SSID and no
@@ -434,7 +435,7 @@ fi
 # log retention settings on retained-config upgrades too (first-boot
 # block above is marker-gated and would never reach existing devices)
 uci -q set system.@system[0].log_file='/overlay/av5-system.log'
-uci -q set system.@system[0].log_size='4096'
+uci -q set system.@system[0].log_size='1024'
 uci -q commit system
 
 # config version + migration (idempotent; bump on schema changes)
