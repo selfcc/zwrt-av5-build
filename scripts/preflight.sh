@@ -50,6 +50,13 @@ grep -qF "boot_hook_add preinit_main av5_pon_project" files/lib/preinit/86_av5_p
 sh scripts/test-pon-project.sh >/dev/null || err "PON projection unit tests failed"
 grep -q "zte_fttr.global.auto_bridge='0'" files/etc/uci-defaults/99-av5-defaults \
   || err "FTTR auto_bridge guard missing"
+# LAN factory default 192.168.0.1 (scheme A, marker-gated first boot):
+# the set line must live inside the marker block, never run every boot
+grep -qF "network.lan.ipaddr='192.168.0.1'" files/etc/uci-defaults/99-av5-defaults \
+  || err "LAN default 192.168.0.1 missing from uci-defaults"
+awk '/first-boot defaults only/{f=1} f&&/network.lan.ipaddr/{found=1} END{exit !found}' \
+  files/etc/uci-defaults/99-av5-defaults \
+  || err "LAN default set outside marker gate (would override user LAN)"
 test -x files/usr/bin/av5-woe || err "av5-woe backend missing"
 grep -q "av5_woe_project" files/lib/preinit/85_av5_woe_off \
   || err "preinit respect-S missing"

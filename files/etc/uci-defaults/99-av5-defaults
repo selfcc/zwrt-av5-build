@@ -350,6 +350,16 @@ if [ ! -f "$MARKER" ]; then
 	# matched mode locks persisted. serial/loid never written here.
 	uci -q set pon.main.mode='gpon' && uci -q commit pon
 
+	# LAN default 192.168.0.1/24 (Rui 2026-12-16 scheme A): AV5 inherits
+	# the household's established 192.168.0.0/24 segment so the N1 side
+	# router keeps 192.168.0.250 and every service reference to it.
+	# Marker-gated first boot / factory reset only; a retained-config
+	# upgrade never rewrites a LAN address the user chose afterwards.
+	# DHCP pool stays .100-.249, leaving .250 for the side router.
+	uci -q set network.lan.ipaddr='192.168.0.1'
+	uci -q set network.lan.netmask='255.255.255.0'
+	uci -q commit network
+
 	# LAN DHCP on (v4+v6+RA)
 	uci -q set dhcp.lan.dhcpv4='server'
 	uci -q set dhcp.lan.dhcpv6='server'
