@@ -27,7 +27,7 @@ grep -rq 'wifi_d15_en=0' files && err "wifi_d15_en must be kept"
 for pkg in zte-meshd luci-app-zte-mesh; do
   grep -qE "^CONFIG_PACKAGE_$pkg=[ym]" seed.config && err "$pkg baked (Mesh not retained)"
 done
-for pkg in zte-fttrd luci-app-zte-fttr luci-app-flowproxy; do
+for pkg in zte-fttrd luci-app-zte-fttr; do
   grep -qE "^CONFIG_PACKAGE_$pkg=y" seed.config || err "spare $pkg missing"
 done
 
@@ -105,10 +105,18 @@ grep -qF "flow_offloading_hw='0'" files/etc/uci-defaults/99-av5-defaults \
 awk '/first-boot defaults only/{f=1} f&&/flow_offloading_hw/{found=1} END{exit !found}' \
   files/etc/uci-defaults/99-av5-defaults \
   || err "flow_offloading_hw default outside marker gate"
-grep -qF "npu_offload_assist='0'" files/etc/uci-defaults/99-av5-defaults \
-  || err "FlowProxy assist first-boot 0 missing"
-grep -q 'npu_offload_assist' files/usr/bin/av5-conflict-check \
-  || err "conflict-check assist coverage missing"
+# FlowProxy fully removed (2026-12-17): explicit not-set in seed,
+# zero residue outside the one-time removal migration + gates/tests
+for pkg in luci-app-flowproxy luci-i18n-flowproxy-zh-cn iputils-arping; do
+  grep -qx "# CONFIG_PACKAGE_$pkg is not set" seed.config \
+    || err "$pkg not explicitly deselected in seed"
+  grep -qE "^CONFIG_PACKAGE_$pkg=[ym]" seed.config && err "$pkg baked"
+done
+grep -rqiE 'flowproxy|npu_offload_assist' files packages \
+  --exclude=99-av5-defaults --exclude=av5-flowproxy-remove \
+  && err "FlowProxy residue outside removal migration"
+test -x files/usr/bin/av5-flowproxy-remove || err "flowproxy removal helper missing"
+sh scripts/test-flowproxy-removal.sh >/dev/null || err "flowproxy removal mock tests failed"
 # lab entry invariants: script, uci-defaults hook, mock tests,
 # no experiment-variable writes, no section-index assumptions
 test -x files/usr/bin/av5-lab-apply || err "av5-lab-apply missing"
@@ -199,7 +207,7 @@ done
 grep -q "encryption', 'none'" packages/luci-app-av5-ota/htdocs/luci-static/resources/view/av5/guest.js \
   && err "guest open-network path present"
 # conflict coverage markers
-for k in filter_aaaa zte_fttr usteer; do
+for k in zte_fttr usteer tailscale; do
   grep -q "$k" files/usr/bin/av5-conflict-check || err "conflict coverage missing: $k"
 done
 # view JS syntax (local node)

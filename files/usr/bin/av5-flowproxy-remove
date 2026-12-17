@@ -1,0 +1,128 @@
+#!/bin/sh
+# One-time FlowProxy removal migration (Rui 2026-12-17: no router-level
+# proxy split needed; delete the package and its overlay residue so the
+# npu_offload_assist third writer of flow_offloading_hw is gone).
+# Idempotent. Refuses to run while the package init still exists (that
+# means the build pulled the package back; whiteouting ROM files would
+# hide a build error). Malformed dns_backup state is preserved and the
+# migration fails so uci-defaults retries next boot instead of blindly
+# deleting the only DNS restore evidence.
+# Test hooks: AV5_FP_ROOT, UCI_BIN, LOGGER_BIN, DNSMASQ_INIT.
+set -u
+ROOT="${AV5_FP_ROOT:-}"
+UCI="${UCI_BIN:-uci}"
+LOGGER="${LOGGER_BIN:-logger}"
+DNSMASQ_INIT="${DNSMASQ_INIT:-$ROOT/etc/init.d/dnsmasq}"
+
+log() { "$LOGGER" -t av5-flowproxy-remove "$1" 2>/dev/null || true; }
+get() { "$UCI" -q get "$1" 2>/dev/null || true; }
+
+if [ -e "$ROOT/etc/init.d/flowproxy" ]; then
+	log "flowproxy init still present; package not removed, refusing migration"
+	exit 2
+fi
+
+# --- DNS restore (only when a backup exists) ---
+state="$ROOT/etc/flowproxy/dns_backup.state"
+have_backup=0
+noresolv="" dns_redirect="" servers=""
+if [ -f "$state" ]; then
+	have_backup=1
+	noresolv=$(sed -n 's/^noresolv=//p' "$state" | head -n 1)
+	dns_redirect=$(sed -n 's/^dns_redirect=//p' "$state" | head -n 1)
+	servers=$(sed -n 's/^servers=//p' "$state" | head -n 1)
+	# strict shape: exactly the three known keys, no surprises
+	extra=$(grep -cvE '^(noresolv|dns_redirect|servers)=' "$state" || true)
+	if [ "$extra" != "0" ]; then
+		log "malformed dns_backup.state (unknown lines); preserving residue"
+		exit 3
+	fi
+elif [ -n "$(get flowproxy.dns_backup)" ]; then
+	have_backup=1
+	noresolv=$(get flowproxy.dns_backup.noresolv)
+	dns_redirect=$(get flowproxy.dns_backup.dns_redirect)
+	servers=$(get flowproxy.dns_backup.servers | tr ' ' ',')
+fi
+
+case "$noresolv" in ""|0|1) ;; *) log "bad noresolv in dns backup; preserving residue"; exit 3 ;; esac
+case "$dns_redirect" in ""|0|1) ;; *) log "bad dns_redirect in dns backup; preserving residue"; exit 3 ;; esac
+
+if [ "$have_backup" = "1" ]; then
+	proxy_ip=$(get flowproxy.global.proxy_server_ip_addr)
+	proxy_port=$(get flowproxy.global.proxy_server_dns_port)
+	[ -n "$proxy_port" ] || proxy_port=53
+	clean="" dropped=0 has_global=0
+	old_ifs=$IFS; IFS=,
+	for s in $servers; do
+		[ -n "$s" ] || continue
+		case "$s" in
+			*[!A-Za-z0-9._:/\[\]#-]*)
+				IFS=$old_ifs
+				log "bad server token in dns backup; preserving residue"
+				exit 3 ;;
+		esac
+		host=$s; port=53; scoped=0
+		case "$s" in
+			/*/*) scoped=1; host=${s##*/} ;;
+		esac
+		case "$host" in
+			*#*) port=${host#*#}; host=${host%%#*} ;;
+		esac
+		if { [ "$host" = "127.0.0.1" ] || [ "$host" = "::1" ]; } && [ "$port" = "5533" ]; then
+			dropped=1; continue
+		fi
+		if [ -n "$proxy_ip" ] && [ "$host" = "$proxy_ip" ]; then
+			case "$port" in 53|5353|"$proxy_port") dropped=1; continue ;; esac
+		fi
+		clean="${clean:+$clean }$s"
+		[ "$scoped" = "0" ] && has_global=1
+	done
+	IFS=$old_ifs
+	# upstream cleanup semantics: dead/poisoned backup -> clean WAN DNS
+	if [ "$has_global" = "0" ] && [ -z "$(get 'dhcp.@dnsmasq[0].serversfile')" ]; then
+		if [ "$dropped" = "1" ] || [ "$noresolv" = "1" ]; then
+			noresolv=""
+			case "$dns_redirect" in ""|0) dns_redirect=1 ;; esac
+		fi
+	fi
+	if [ -n "$noresolv" ]; then
+		"$UCI" set "dhcp.@dnsmasq[0].noresolv=$noresolv" || exit 4
+	else
+		"$UCI" -q delete "dhcp.@dnsmasq[0].noresolv" || true
+	fi
+	if [ -n "$dns_redirect" ]; then
+		"$UCI" set "dhcp.@dnsmasq[0].dns_redirect=$dns_redirect" || exit 4
+	else
+		"$UCI" -q delete "dhcp.@dnsmasq[0].dns_redirect" || true
+	fi
+	"$UCI" -q delete "dhcp.@dnsmasq[0].server" || true
+	for s in $clean; do
+		"$UCI" add_list "dhcp.@dnsmasq[0].server=$s" || exit 4
+	done
+	"$UCI" commit dhcp || exit 4
+	[ -x "$DNSMASQ_INIT" ] && "$DNSMASQ_INIT" restart >/dev/null 2>&1 || true
+	log "dnsmasq restored from flowproxy dns backup"
+fi
+
+# --- residue cleanup (overlay leftovers of the removed package) ---
+rm -rf "$ROOT/etc/config/flowproxy" \
+	"$ROOT/etc/flowproxy" \
+	"$ROOT/usr/share/flowproxy" \
+	"$ROOT/etc/init.d/flowproxy-dns" \
+	"$ROOT/etc/init.d/flowproxy-guard" \
+	"$ROOT/etc/uci-defaults/95-flowproxy-port-lists" \
+	"$ROOT/etc/uci-defaults/96-flowproxy-advanced" \
+	"$ROOT/etc/uci-defaults/97-flowproxy-v2-npu" \
+	"$ROOT/lib/upgrade/keep.d/flowproxy-service-ips" \
+	"$ROOT/usr/share/luci/menu.d/luci-app-flowproxy.json" \
+	"$ROOT/usr/share/rpcd/acl.d/luci-app-flowproxy.json" \
+	"$ROOT/usr/share/rpcd/ucode/luci.flowproxy" \
+	"$ROOT/www/luci-static/resources/view/flowproxy" \
+	"$ROOT/usr/sbin/flowproxy-dns" \
+	"$ROOT/usr/sbin/flowproxy-engine" \
+	"$ROOT/usr/sbin/flowproxy-health"
+rm -f "$ROOT"/etc/rc.d/*flowproxy* \
+	"$ROOT"/tmp/luci-indexcache*
+rm -rf "$ROOT/tmp/luci-modulecache" "$ROOT/tmp/flowproxy"
+log "flowproxy residue removed"
+exit 0

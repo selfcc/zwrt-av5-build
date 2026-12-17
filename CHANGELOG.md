@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+- FlowProxy fully removed (Rui 2026-12-17: no router-level proxy
+  split needed). Package, i18n and its unique iputils-arping dep are
+  explicitly deselected with reverse defconfig gates; conflict-check
+  FlowProxy rules deleted. One-time migration (config version 7)
+  restores dnsmasq from any FlowProxy dns backup, then deletes
+  overlay residue (config, /etc/flowproxy, chnroute, rc.d links,
+  menu/acl/cache); malformed backup state is preserved and retried,
+  never blind-deleted. Eliminates the npu_offload_assist third
+  writer that silently re-enabled flow_offloading_hw. FTTR, mwan3,
+  SQM, IPTV, guest, N1 side-router and exit selection unchanged.
+
 ## v20261217.1 (2026-12-17) - wifi flow gate, lab entry, accumulated batch
 - WiFi flow gate (local kernel patch 742, not submitted upstream):
   `zx279133_flow_dev_vlan_port()` refuses WiFi flow admission while

@@ -116,7 +116,7 @@ jobs:
           for pkg in zte-meshd luci-app-zte-mesh; do
             grep -qE "^CONFIG_PACKAGE_$pkg=[ym]" zwrt/.config && { echo "ERROR $pkg baked (Mesh not retained)"; exit 1; } || true
           done
-          for pkg in zte-fttrd luci-app-zte-fttr luci-app-flowproxy; do
+          for pkg in zte-fttrd luci-app-zte-fttr; do
             grep -qE "^CONFIG_PACKAGE_$pkg=y" zwrt/.config || { echo "ERROR spare $pkg missing"; exit 1; }
           done
           grep -q "pon.main.enabled='1'" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR PON enabled migration missing"; exit 1; }
@@ -148,10 +148,18 @@ jobs:
           # LAN factory default gate (mirror preflight, de806c0)
           grep -qF "network.lan.ipaddr='192.168.0.1'" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR LAN default 192.168.0.1 missing"; exit 1; }
           awk '/first-boot defaults only/{f=1} f&&/network.lan.ipaddr/{found=1} END{exit !found}' zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR LAN default outside marker gate"; exit 1; }
-          # hardware offload first-boot default off + FlowProxy assist off
+          # hardware offload first-boot default off
           grep -qF "flow_offloading_hw='0'" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR flow_offloading_hw first-boot 0 missing"; exit 1; }
-          grep -qF "npu_offload_assist='0'" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR FlowProxy assist first-boot 0 missing"; exit 1; }
-          grep -q 'npu_offload_assist' zwrt/files/usr/bin/av5-conflict-check || { echo "ERROR conflict-check assist coverage missing"; exit 1; }
+          # FlowProxy fully removed (2026-12-17): defconfig must not pull
+          # it (or its i18n / unique arping dep) back in
+          for pkg in luci-app-flowproxy luci-i18n-flowproxy-zh-cn iputils-arping; do
+            grep -qx "# CONFIG_PACKAGE_$pkg is not set" zwrt/.config || { echo "ERROR $pkg pulled back by defconfig"; exit 1; }
+          done
+          if grep -rqiE 'flowproxy|npu_offload_assist' zwrt/files packages --exclude=99-av5-defaults --exclude=av5-flowproxy-remove; then
+            echo "ERROR FlowProxy residue outside removal migration"; exit 1
+          fi
+          test -x zwrt/files/usr/bin/av5-flowproxy-remove || { echo "ERROR flowproxy removal helper missing"; exit 1; }
+          sh scripts/test-flowproxy-removal.sh || { echo "ERROR flowproxy removal mock tests failed"; exit 1; }
           # lab entry invariants (lan4 hard gate)
           test -x zwrt/files/usr/bin/av5-lab-apply || { echo "ERROR av5-lab-apply missing"; exit 1; }
           test -f zwrt/files/etc/uci-defaults/99-av5-lab || { echo "ERROR 99-av5-lab missing"; exit 1; }

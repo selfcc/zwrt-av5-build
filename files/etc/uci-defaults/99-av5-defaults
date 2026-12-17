@@ -371,12 +371,6 @@ if [ ! -f "$MARKER" ]; then
 	uci -q set firewall.@defaults[0].flow_offloading='1'
 	uci -q set firewall.@defaults[0].flow_offloading_hw='0'
 	uci -q commit firewall
-	# FlowProxy NPU assist first-boot default OFF: upstream default
-	# 1 silently re-enables flow_offloading_hw when FlowProxy starts
-	# (sync_npu_fw4_offload, only ever turns it on). User may opt in
-	# on the FlowProxy page; conflict-check warns while it is on.
-	uci -q set flowproxy.global.npu_offload_assist='0'
-	uci -q commit flowproxy
 
 	# LAN DHCP on (v4+v6+RA)
 	uci -q set dhcp.lan.dhcpv4='server'
@@ -522,6 +516,20 @@ if [ "$CV" -lt 6 ] 2>/dev/null; then
 	uci -q set av5.config=config
 	uci -q set av5.config.version='6'
 	uci -q commit av5
+fi
+if [ "$CV" -lt 7 ] 2>/dev/null; then
+	# FlowProxy fully removed (2026-12-17): restore dnsmasq from its
+	# dns backup if any, then delete overlay residue. Failure keeps
+	# version <7 and this script un-deleted, so next boot retries;
+	# never blind-delete the only DNS restore evidence.
+	if /usr/bin/av5-flowproxy-remove; then
+		uci -q set av5.config=config
+		uci -q set av5.config.version='7'
+		uci -q commit av5
+	else
+		logger -t av5-defaults "flowproxy removal migration failed; will retry next boot"
+		exit 1
+	fi
 fi
 
 exit 0
