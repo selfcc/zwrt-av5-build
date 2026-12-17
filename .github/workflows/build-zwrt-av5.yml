@@ -153,7 +153,9 @@ jobs:
           # FlowProxy fully removed (2026-12-17): defconfig must not pull
           # it (or its i18n / unique arping dep) back in
           for pkg in luci-app-flowproxy luci-i18n-flowproxy-zh-cn iputils-arping; do
-            grep -qx "# CONFIG_PACKAGE_$pkg is not set" zwrt/.config || { echo "ERROR $pkg pulled back by defconfig"; exit 1; }
+            # absent symbol = not selected (i18n symbol vanishes with app);
+            # only an explicit =y/=m is a pull-back failure
+            if grep -qE "^CONFIG_PACKAGE_$pkg=[ym]" zwrt/.config; then echo "ERROR $pkg pulled back by defconfig"; exit 1; fi
           done
           if grep -rqiE 'flowproxy|npu_offload_assist' zwrt/files packages --exclude=99-av5-defaults --exclude=av5-flowproxy-remove; then
             echo "ERROR FlowProxy residue outside removal migration"; exit 1
