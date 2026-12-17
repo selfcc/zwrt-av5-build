@@ -5,7 +5,7 @@
 UCI=${UCI:-uci}
 NFT=${NFT:-nft}
 WOE_SYSFS=${AV5_WOE_SYSFS:-/sys/module/mt7915e/parameters/zte_woe_en}
-D15_SYSFS=${AV5_D15_SYSFS:-/sys/module/mt7915e/parameters/wifi_d15_en}
+D15_SYSFS=${AV5_D15_SYSFS:-/sys/module/npu/parameters/wifi_d15_en}
 norm() { case "$1" in Y|y|1) echo 1;; N|n|0) echo 0;; *) echo unknown;; esac; }
 case "$1" in
 get)
