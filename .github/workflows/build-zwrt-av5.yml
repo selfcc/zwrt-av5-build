@@ -13,7 +13,7 @@ permissions:
 env:
   UPSTREAM: https://github.com/fxfall/ZWRT.git
   UPSTREAM_SHA: 85b130b6fa00439f354bc17342e675c23a763970
-  VERSION: v20261217.1
+  VERSION: v20261217.2
 
 jobs:
   build:
@@ -171,7 +171,13 @@ jobs:
           grep -qF "echo '/etc/av5-defaults-applied' >> /etc/sysupgrade.conf" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR marker preserve line missing"; exit 1; }
           for p in /overlay/av5-backups/ /overlay/av5-health-history.log /overlay/av5-system.log; do grep -qF "$p" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR sysupgrade preserve missing: $p"; exit 1; }; done
           grep -qF 'av5-backups.hold' zwrt/files/usr/bin/av5-backup || { echo "ERROR av5-backup hold-aside missing"; exit 1; }
-          grep -qF '/usr/bin/av5-backup create' zwrt/files/usr/bin/av5-ota || { echo "ERROR av5-ota backup delegation missing"; exit 1; }
+          test ! -e zwrt/files/usr/bin/av5-ota || { echo "ERROR av5-ota backend residue (scheme C)"; exit 1; }
+          if grep -rq 'av5-ota-pending' zwrt/files packages; then echo "ERROR ota-pending residue"; exit 1; fi
+          sh scripts/test-backup.sh || { echo "ERROR backup mock tests failed"; exit 1; }
+          sh scripts/test-woe-status.sh || { echo "ERROR woe status mock tests failed"; exit 1; }
+          grep -qF 'HW 硬件卸载（只读）' packages/luci-app-av5-ota/htdocs/luci-static/resources/view/av5/services.js || { echo "ERROR HW read-only row missing"; exit 1; }
+          grep -qF 'labAction' packages/luci-app-av5-ota/htdocs/luci-static/resources/view/av5/services.js || { echo "ERROR lab enter/exit entry missing"; exit 1; }
+          grep -qF '"/usr/bin/av5-lab-apply"' packages/luci-app-av5-ota/root/usr/share/rpcd/acl.d/luci-app-av5-ota.json || { echo "ERROR ACL av5-lab-apply missing"; exit 1; }
           grep -qF '/usr/bin/av5-woe' packages/luci-app-av5-ota/htdocs/luci-static/resources/view/av5/services.js || { echo "ERROR WOE switch entry missing"; exit 1; }
           for m in '°C' 'dBm' 'fmtTime'; do grep -qF "$m" packages/luci-app-av5-ota/htdocs/luci-static/resources/view/av5/health.js || { echo "ERROR health chart axis marker missing: $m"; exit 1; }; done
           # P2-12 log layering gates (mirror preflight.sh)

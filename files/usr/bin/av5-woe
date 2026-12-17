@@ -1,20 +1,33 @@
 #!/bin/sh
-# WOE switch backend: UCI av5.woe.enabled is truth (default 0),
-# /etc/modules.d/mt7915e is projection, sysfs is running value.
+# WOE switch backend + aggregate read-only status for services page.
+# HW intent is firewall UCI, HW actual is nft flowtable flags;
+# HW has no write path here (B scheme: firewall page sole entry).
+UCI=${UCI:-uci}
+NFT=${NFT:-nft}
+WOE_SYSFS=${AV5_WOE_SYSFS:-/sys/module/mt7915e/parameters/zte_woe_en}
+D15_SYSFS=${AV5_D15_SYSFS:-/sys/module/mt7915e/parameters/wifi_d15_en}
+norm() { case "$1" in Y|y|1) echo 1;; N|n|0) echo 0;; *) echo unknown;; esac; }
 case "$1" in
 get)
-  S=$(uci -q get av5.woe.enabled); [ "$S" = "1" ] || S=0
-  R=$(cat /sys/module/mt7915e/parameters/zte_woe_en 2>/dev/null)
-  case "$R" in Y|y|1) R=1;; N|n|0) R=0;; *) R=unknown;; esac
-  echo "set=$S run=$R"
+  S=$($UCI -q get av5.woe.enabled); [ "$S" = "1" ] || S=0
+  R=$(norm "$(cat "$WOE_SYSFS" 2>/dev/null)")
+  HS=$($UCI -q get 'firewall.@defaults[0].flow_offloading_hw'); [ "$HS" = "1" ] || HS=0
+  if $NFT list flowtable inet fw4 ft 2>/dev/null | grep -q 'flags offload'; then HR=1;
+  elif $NFT list flowtable inet fw4 ft >/dev/null 2>&1; then HR=0;
+  else HR=unknown; fi
+  D=$(norm "$(cat "$D15_SYSFS" 2>/dev/null)")
+  echo "set=$S run=$R hw_set=$HS hw_run=$HR d15=$D"
   ;;
 set)
   case "$2" in 0|1) ;; *) echo "invalid value" >&2; exit 1;; esac
-  uci -q set av5.woe=woe 2>/dev/null
-  uci -q set av5.woe.enabled="$2" && uci -q commit av5 || exit 1
+  if [ "$2" = "1" ] && [ -x /usr/bin/av5-conflict-check ]; then
+    /usr/bin/av5-conflict-check --strict || { echo "blocked by A-level conflict; fix conflicts first" >&2; exit 1; }
+  fi
+  $UCI -q set av5.woe=woe 2>/dev/null
+  $UCI -q set av5.woe.enabled="$2" && $UCI -q commit av5 || exit 1
   printf 'mt7915e zte_woe_en=%s\n' "$2" > /etc/modules.d/mt7915e || exit 1
   [ "$(cat /etc/modules.d/mt7915e)" = "mt7915e zte_woe_en=$2" ] || exit 1
-  [ "$(uci -q get av5.woe.enabled)" = "$2" ] || exit 1
+  [ "$($UCI -q get av5.woe.enabled)" = "$2" ] || exit 1
   echo "saved=$2 reboot_required=1"
   ;;
 *) echo "usage: av5-woe get|set 0|1" >&2; exit 1;;

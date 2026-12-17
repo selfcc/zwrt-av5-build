@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## v20261217.2 (2026-12-17) - FlowProxy removal, lab state machine, service-page batch
+- Lab state machine with explicit production/lab state, exit carrier
+  hard gate, check verdicts; system-services page gains lab enter/exit
+  (danger confirmation, reboot to apply), PON polling switch, service
+  state readback and read-only HW/D15/PON/mode status. HW stays on the
+  upstream firewall page only (B scheme); D15/HW actual values come
+  from the av5-woe aggregate backend, no new write ACL.
+- Wizard encryption fix (password always writes sae-mixed, empty
+  blocked), OTA scheme C completed (online check/download backend,
+  ACL and pending marker removed; manual image pick + backup kept),
+  backup lock/tar-verify/restore pre-backup, conflict --strict wired
+  into WOE enable and lab enter/exit dangerous actions.
 - FlowProxy fully removed (Rui 2026-12-17: no router-level proxy
   split needed). Package, i18n and its unique iputils-arping dep are
   explicitly deselected with reverse defconfig gates; conflict-check

@@ -12,7 +12,6 @@ echo "pon-policy: poll=$(uci -q get av5.pon.poll_enabled) manual=$(uci -q get av
 echo "offload: $(cat /proc/net/nf_flowtable_summary 2>/dev/null || echo n/a)"
 NTPST=$(ntpq -n -c rv 2>/dev/null | grep -o 'stratum=[0-9]*' | head -1)
 echo "ntp: ${NTPST:-sync-pending} servers=$(uci -q get system.ntp.server)"
-[ -f /overlay/av5-ota-pending ] && echo "ota-pending: $(cat /overlay/av5-ota-pending)"
 echo "overlay: $(df -h /overlay | tail -1 | awk '{print $3" used, "$4" free"}')"
 echo "temp: $(awk '{printf "%.1fC", $1/1000}' /sys/class/thermal/thermal_zone0/temp 2>/dev/null)"
 echo "time: $(date '+%Y-%m-%d %H:%M:%S %Z')"

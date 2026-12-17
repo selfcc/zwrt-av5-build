@@ -61,6 +61,25 @@ lab_enabled() {
 	[ -n "$(get network.labwan.device)" ] && return 0
 	return 1
 }
+conflict_gate() {
+	cc=${AV5_CONFLICT_CHECK:-/usr/bin/av5-conflict-check}
+	[ -x "$cc" ] || return 0
+	"$cc" --strict || { echo "av5-lab-apply: blocked by A-level conflict; fix conflicts first" >&2; return 1; }
+}
+enter_lab() {
+	conflict_gate || return 1
+	# snapshot production addresses for exit restore (names only, no keys)
+	cur_lan=$(get network.lan.ipaddr); cur_guest=$(get network.guest.ipaddr)
+	[ -n "$(get av5.lab_snapshot)" ] || { $UCI -q set av5.lab_snapshot=lab_snapshot || return 1; changed_av5=1; }
+	[ -n "$cur_lan" ] && [ "$cur_lan" != "192.168.10.1" ] && { setv av5 av5.lab_snapshot.lan_ipaddr "$cur_lan" || return 1; }
+	[ -n "$cur_guest" ] && [ "$cur_guest" != "192.168.12.1" ] && { setv av5 av5.lab_snapshot.guest_ipaddr "$cur_guest" || return 1; }
+	[ -n "$(get av5.lab)" ] || { $UCI -q set av5.lab=lab || return 1; changed_av5=1; }
+	setv av5 av5.lab.enabled 1 || return 1
+	setv av5 av5.lab.state entering || return 1
+	commit_changed || return 1
+	apply || return 1
+	echo "av5-lab-apply: entered lab (reboot to apply; lan4=192.168.0.251 experiment LAN 192.168.10.1)"
+}
 commit_changed() {
 	for c in network dhcp firewall wireless av5; do
 		eval "[ \"\$changed_$c\" = 1 ]" && { $UCI -q commit "$c" || return 1; }
@@ -157,6 +176,7 @@ apply() {
 }
 
 exit_lab() {
+	conflict_gate || return 1
 	# hard gate: lan4 must be unplugged from production LAN first,
 	# otherwise restoring LAN 0.1 creates a dual-gateway conflict.
 	carrier=${AV5_LAB_CARRIER:-}
@@ -219,7 +239,8 @@ check() {
 case "${1:-apply}" in
 	--check) check ;;
 	apply|"") apply ;;
+	enter) enter_lab ;;
 	exit) exit_lab ;;
 	status) echo "state=$(lab_state) enabled=$(get av5.lab.enabled) lan=$(get network.lan.ipaddr) labwan=$(get network.labwan.ipaddr)" ;;
-	*) echo "usage: av5-lab-apply [apply|--check|exit|status]" >&2; exit 2 ;;
+	*) echo "usage: av5-lab-apply [apply|--check|enter|exit|status]" >&2; exit 2 ;;
 esac

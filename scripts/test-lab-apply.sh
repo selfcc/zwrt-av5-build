@@ -140,5 +140,12 @@ sed -i 's/av5.lab.enabled=1/av5.lab.enabled=0/; s/av5.lab.state=lab/av5.lab.stat
 out7=$(run_case case7 "$TMP/seed7")
 [ "$out7" = "$(sort "$TMP/seed7")" ] || bad "case7 probe revived lab"
 
-[ "$fail" = 0 ] && note "all 7 cases OK" || note "FAILURES"
+# case 8: enter from production snapshots + invariants
+cp "$TMP/seed3" "$TMP/case8.db"
+printf 'network.guest=interface\nnetwork.guest.ipaddr=192.168.2.1\nfirewall.@zone[0]=zone\nfirewall.@zone[0].name=wan\n' >> "$TMP/case8.db"
+AV5_CONFLICT_CHECK=/bin/true MOCK_UCI_DB="$TMP/case8.db" sh files/usr/bin/av5-lab-apply enter >/dev/null || bad "case8 enter"
+grep -qx 'av5.lab.state=lab' "$TMP/case8.db" || bad "case8 state"
+grep -qx 'av5.lab_snapshot.lan_ipaddr=192.168.0.1' "$TMP/case8.db" || bad "case8 snapshot"
+grep -qx 'network.labwan.ipaddr=192.168.0.251' "$TMP/case8.db" || bad "case8 labwan"
+[ "$fail" = 0 ] && note "all 8 cases OK" || note "FAILURES"
 exit $fail

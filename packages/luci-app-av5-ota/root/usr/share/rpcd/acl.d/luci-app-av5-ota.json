@@ -1,6 +1,6 @@
 {
 	"luci-app-av5-ota": {
-		"description": "AV5 OTA, Tailscale, guest, health pages",
+		"description": "AV5 firmware, Tailscale, guest, health, services pages",
 		"read": {
 			"file": {
 				"/etc/av5-version": [
@@ -11,9 +11,6 @@
 				],
 				"/overlay/av5-health-history.log": [
 					"read"
-				],
-				"/usr/bin/av5-ota": [
-					"exec"
 				],
 				"/usr/sbin/tailscale": [
 					"exec"
@@ -38,6 +35,9 @@
 				],
 				"/usr/bin/av5-woe": [
 					"exec"
+				],
+				"/usr/bin/av5-lab-apply": [
+					"exec"
 				]
 			},
 			"uci": [
@@ -51,9 +51,6 @@
 		"write": {
 			"file": {
 				"/etc/init.d/tailscale": [
-					"exec"
-				],
-				"/usr/bin/av5-ota": [
 					"exec"
 				],
 				"/etc/init.d/client-limits": [
@@ -84,6 +81,9 @@
 					"exec"
 				],
 				"/sbin/reboot": [
+					"exec"
+				],
+				"/usr/bin/av5-lab-apply": [
 					"exec"
 				]
 			},

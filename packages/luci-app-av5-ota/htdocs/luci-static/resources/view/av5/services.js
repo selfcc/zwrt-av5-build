@@ -23,11 +23,7 @@ return view.extend({
 			uci.load('av5'),
 			uci.load('pon'),
 			uci.load('network'),
-			fs.exec('/usr/bin/av5-health', []).catch(function () { return { stdout: '' }; }),
-			/* D15 running value; resolves to null while the rpcd ACL
-			 * does not allow reading this sysfs path. */
-			fs.read('/sys/module/mt7915e/parameters/wifi_d15_en')
-				.catch(function () { return null; })
+			fs.exec('/usr/bin/av5-health', []).catch(function () { return { stdout: '' }; })
 		]);
 	},
 	render: function (data) {
@@ -131,17 +127,27 @@ return view.extend({
 		]);
 
 		var woeState = E('p', {}, 'WOE 状态读取中...');
+		var hwCell = E('td', { 'class': 'td', 'style': 'line-height:1.6;word-break:break-all' }, '读取中...');
+		var d15Cell = E('td', { 'class': 'td', 'style': 'line-height:1.6;word-break:break-all' }, '读取中...');
+		var labCell = E('td', { 'class': 'td', 'style': 'line-height:1.6;word-break:break-all' }, '读取中...');
 		function woeRefresh() {
 			return fs.exec('/usr/bin/av5-woe', ['get']).then(function (r) {
-				var m = /set=(\d) run=(\S+)/.exec(r.stdout || '');
+				var m = /set=(\d) run=(\S+) hw_set=(\d) hw_run=(\S+) d15=(\S+)/.exec(r.stdout || '');
 				if (!m) { woeState.textContent = 'WOE 状态未知'; return null; }
-				var s = m[1], run = m[2];
+				var s = m[1], run = m[2], hs = m[3], hr = m[4], d15 = m[5];
 				woeState.textContent = 'WiFi 硬件卸载 WOE：设置值 ' + (s === '1' ? '开' : '关') +
 					'，运行值 ' + (run === '1' ? '开' : run === '0' ? '关' : '未知') +
 					(s !== run && run !== 'unknown' ? '（待重启生效）' : '') +
-					'。默认关；切换需整机重启，wifi_d15_en 快转不受影响。';
+					'。默认关；切换需整机重启，D15 快转不受影响。';
+				hwCell.textContent = '配置值 ' + (hs === '1' ? '开' : '关') + '，运行值 ' +
+					(hr === '1' ? '开' : hr === '0' ? '关' : '未知') +
+					(hs !== hr && hr !== 'unknown' ? '（不一致：待防火墙应用，请在防火墙页保存应用）' : '') +
+					'。只读：改 HW 请去防火墙页，本页不提供开关。' +
+					(run === '0' && hr === '1' ? ' 警告：WOE 关 + HW 开，742 门控实证前有 WiFi 黑洞风险。' : '');
+				d15Cell.textContent = d15 === '1' ? '开（定版保持，本页不提供开关）' :
+					d15 === '0' ? '关（与定版不一致，请核查）' : '未知';
 				return { s: s, run: run };
-			});
+			}).catch(function () { woeState.textContent = 'WOE 状态读取失败'; return null; });
 		}
 		function woeSet(v) {
 			if (v === '1' && !confirm('打开 WiFi 硬件卸载（WOE）？上游崩溃问题尚未实测修复，打开后可能连不上 WiFi、整机重启。回退：关回此开关并重启；WiFi 已连不上时经有线或 Tailscale 进后台关闭。'))
@@ -176,11 +182,6 @@ return view.extend({
 				'，网关 ' + (uci.get('network', 'labwan', 'gateway') || '?') +
 				'（实验室入口，实验 LAN ' + (uci.get('network', 'lan', 'ipaddr') || '?') + '）'
 			: '未配置实验室入口（生产模式）';
-		var d15raw = (data[4] || '').trim();
-		var d15Text = !d15raw ? '未知（当前 ACL 未放行 sysfs 读取，待后端接口补齐；定版保持开启，本页不提供开关）'
-			: (d15raw === 'Y' || d15raw === 'y' || d15raw === '1') ? '开（wifi_d15_en=' + d15raw + '，定版保持）'
-			: (d15raw === 'N' || d15raw === 'n' || d15raw === '0') ? '关（wifi_d15_en=' + d15raw + '，与定版不一致，请核查）'
-			: 'wifi_d15_en=' + d15raw;
 		function statusRow(label, value) {
 			return E('tr', { 'class': 'tr' }, [
 				E('td', { 'class': 'td', 'style': 'white-space:nowrap;min-width:110px' }, label),
@@ -191,14 +192,41 @@ return view.extend({
 			E('h3', {}, '状态（只读）'),
 			E('div', { 'style': 'overflow-x:auto;-webkit-overflow-scrolling:touch' },
 				E('table', { 'class': 'table', 'style': 'min-width:420px' }, [
-					statusRow('实验室模式', labOn ? '开（av5.lab.enabled=1）' : '关（生产模式）'),
+					E('tr', { 'class': 'tr' }, [E('td', { 'class': 'td', 'style': 'white-space:nowrap;min-width:110px' }, '实验室模式'), labCell]),
 					statusRow('lan4 入口', lan4Text),
-					statusRow('D15 快转', d15Text),
+					E('tr', { 'class': 'tr' }, [E('td', { 'class': 'td', 'style': 'white-space:nowrap;min-width:110px' }, 'HW 硬件卸载（只读）'), hwCell]),
+					E('tr', { 'class': 'tr' }, [E('td', { 'class': 'td', 'style': 'white-space:nowrap;min-width:110px' }, 'D15 快转（只读）'), d15Cell]),
 					statusRow('PON', '模式 ' + (uci.get('pon', 'main', 'mode') || '?') +
 						'，总开关 ' + (uci.get('pon', 'main', 'enabled') === '1' ? '开' : '关/未设') +
 						(ponLine ? '；' + ponLine : '；运行状态未知（av5-health 无输出）'))
 				]))
 		]);
+
+		labCell.textContent = labOn ? '开（实验室模式，lan4 为维护上行）' : '关（生产模式）';
+		function labAction(action) {
+			var msg = action === 'enter' ?
+				'进入实验室模式？lan4 将改为维护上行 192.168.0.251（须接生产路由器 LAN），实验 LAN 变为 192.168.10.1，光口 WAN 停用。保存后需重启生效，重启后经 lan4/Tailscale 进入。' :
+				'退出实验室模式？必须先拔掉 lan4 与生产网的网线（载波门：接线时后端拒绝退出，防双网关）。退出恢复生产 LAN 与光口 WAN，保存后需重启生效。';
+			if (!confirm(msg)) return;
+			out.textContent = '实验室模式 ' + action + '...';
+			fs.exec('/usr/bin/av5-lab-apply', [action]).then(function (r) {
+				out.textContent = ((r.stdout || '') + (r.stderr || '')).trim() || ('exit=' + r.code);
+				if (r.code === 0 && confirm('已保存。重启后生效，现在重启？'))
+					fs.exec('/sbin/reboot', []);
+			}).catch(function (e) { out.textContent = '失败：' + String(e); });
+		}
+		var labBox = E('div', {}, [
+			E('h3', {}, '实验室模式'),
+			E('p', { 'style': 'font-size:13px;line-height:1.6' }, '独立开关：进入后 lan4 作维护上行、实验 LAN 独立网段；退出前必须拔 lan4 网线，后端载波门拒绝带线退出。两种切换保存后均需重启生效。'),
+			E('button', { 'class': 'btn cbi-button-action', 'click': function () { labAction('enter'); } }, '进入实验室模式'),
+			' ',
+			E('button', { 'class': 'btn cbi-button-negative', 'click': function () { labAction('exit'); } }, '退出实验室模式'),
+			' ',
+			E('button', { 'class': 'btn', 'click': function () { woeRefresh(); } }, '刷新卸载状态')
+		]);
+		document.addEventListener('visibilitychange', function () {
+			if (!document.hidden) woeRefresh();
+		});
 
 		return E('div', {}, [
 			E('h2', {}, 'AV5 系统服务'),
@@ -208,6 +236,7 @@ return view.extend({
 				E('table', { 'class': 'table', 'style': 'min-width:620px' }, rows)),
 			pollBoxWrap,
 			woeBox,
+			labBox,
 			statusBox,
 			out
 		]);

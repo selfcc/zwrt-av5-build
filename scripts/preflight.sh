@@ -133,6 +133,7 @@ grep -A1 "config lab" files/etc/config/av5 | grep -q "enabled '0'" \
   || err "av5.lab default 0 missing"
 sh scripts/test-lab-apply.sh >/dev/null || err "lab-apply mock tests failed"
 sh scripts/test-backup.sh >/dev/null || err "backup mock tests failed"
+sh scripts/test-woe-status.sh >/dev/null || err "woe status mock tests failed"
 # baked sysupgrade keep list (tailscale/marker/backups chain fix)
 for p in /etc/tailscale/ /etc/av5-defaults-applied /overlay/av5-backups/ \
          /overlay/av5-health-history.log /overlay/av5-system.log \
@@ -149,13 +150,17 @@ for p in /overlay/av5-backups/ /overlay/av5-health-history.log /overlay/av5-syst
 done
 grep -qF 'av5-backups.hold' files/usr/bin/av5-backup \
   || err "av5-backup hold-aside anti-nesting missing"
-grep -qF '/usr/bin/av5-backup create' files/usr/bin/av5-ota \
-  || err "av5-ota must delegate backup to av5-backup create"
+test ! -e files/usr/bin/av5-ota || err "av5-ota backend residue (scheme C)"
+grep -rq 'av5-ota-pending' files packages && err "ota-pending residue (scheme C)"
 grep -qF '/usr/bin/av5-backup create' files/usr/bin/av5-autobackup \
   || err "av5-autobackup must delegate to av5-backup create"
 
 grep -qF '/usr/bin/av5-woe' packages/luci-app-av5-ota/htdocs/luci-static/resources/view/av5/services.js \
   || err "WOE switch entry missing in services page"
+grep -qF 'HW 硬件卸载（只读）' packages/luci-app-av5-ota/htdocs/luci-static/resources/view/av5/services.js \
+  || err "HW read-only row missing (B scheme)"
+grep -qF 'labAction' packages/luci-app-av5-ota/htdocs/luci-static/resources/view/av5/services.js \
+  || err "lab enter/exit entry missing"
 
 # health history chart must keep axis units + time labels (2026-12-16)
 for m in '°C' 'dBm' 'fmtTime'; do
@@ -186,7 +191,7 @@ grep -qF 'enabled_migrated_v2' files/etc/uci-defaults/99-av5-defaults \
   || err "PON v2 migration missing"
 
 # ACL must cover WOE switch exec paths
-for x in '/usr/bin/av5-woe' '/sbin/reboot'; do
+for x in '/usr/bin/av5-woe' '/usr/bin/av5-lab-apply' '/sbin/reboot'; do
   grep -qF "\"$x\"" packages/luci-app-av5-ota/root/usr/share/rpcd/acl.d/luci-app-av5-ota.json \
     || err "ACL exec missing: $x"
 done

@@ -1,6 +1,6 @@
 {
 	"admin/system/av5-ota": {
-		"title": "AV5 OTA 更新",
+		"title": "AV5 固件更新",
 		"order": 92,
 		"action": {
 			"type": "view",
