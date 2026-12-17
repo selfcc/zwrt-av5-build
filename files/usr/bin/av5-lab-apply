@@ -176,7 +176,7 @@ apply() {
 }
 
 exit_lab() {
-	conflict_gate || return 1
+	# no conflict gate on exit: never trap user in lab mode
 	# hard gate: lan4 must be unplugged from production LAN first,
 	# otherwise restoring LAN 0.1 creates a dual-gateway conflict.
 	carrier=${AV5_LAB_CARRIER:-}
