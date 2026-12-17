@@ -132,6 +132,7 @@ grep -q "option enabled '0'" files/etc/config/av5 \
 grep -A1 "config lab" files/etc/config/av5 | grep -q "enabled '0'" \
   || err "av5.lab default 0 missing"
 sh scripts/test-lab-apply.sh >/dev/null || err "lab-apply mock tests failed"
+sh scripts/test-backup.sh >/dev/null || err "backup mock tests failed"
 # baked sysupgrade keep list (tailscale/marker/backups chain fix)
 for p in /etc/tailscale/ /etc/av5-defaults-applied /overlay/av5-backups/ \
          /overlay/av5-health-history.log /overlay/av5-system.log \

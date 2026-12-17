@@ -1,5 +1,19 @@
 #!/bin/sh
 # Weekly config auto-backup, only when enabled in /etc/config/av5.
-# Delegates to av5-backup create (hold-aside anti-nesting + prune 4).
+# Delegates to av5-backup create (lock, hold-aside anti-nesting,
+# verified tar, prune 4). Exit 2 from av5-backup means another
+# backup/restore already holds the lock: that run covers this
+# week's backup, so skip quietly instead of failing the cron job.
+# AV5_BACKUP_BIN overrides the binary for sandbox tests only.
 [ "$(uci -q get av5.autobackup.enabled)" = "1" ] || exit 0
-exec /usr/bin/av5-backup create
+if [ -n "${AV5_BACKUP_BIN:-}" ]; then
+	"$AV5_BACKUP_BIN" create
+else
+	/usr/bin/av5-backup create
+fi
+rc=$?
+if [ "$rc" = 2 ]; then
+	echo "av5-autobackup: another backup in progress, skipped"
+	exit 0
+fi
+exit $rc

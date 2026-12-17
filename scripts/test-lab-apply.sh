@@ -118,5 +118,27 @@ echo "$out4" | grep -qx 'network.labwan.gateway=192.168.0.1' || bad "case4 gatew
 MOCK_UCI_DB="$TMP/case4.db" sh files/usr/bin/av5-lab-apply --check >/dev/null \
 	|| bad "case4 --check"
 
-[ "$fail" = 0 ] && note "all 4 cases OK" || note "FAILURES"
+# case 5: exit refused while lan4 carrier up
+cp "$TMP/case1.db" "$TMP/case5.db"
+AV5_LAB_CARRIER=1 MOCK_UCI_DB="$TMP/case5.db" sh files/usr/bin/av5-lab-apply exit 2>/dev/null && bad "case5 exit should refuse"
+grep -qx 'av5.lab.state=lab' "$TMP/case5.db" || bad "case5 state changed on refuse"
+
+# case 6: exit with carrier down restores production
+cp "$TMP/case1.db" "$TMP/case6.db"
+AV5_LAB_CARRIER=0 MOCK_UCI_DB="$TMP/case6.db" sh files/usr/bin/av5-lab-apply exit >/dev/null || bad "case6 exit"
+grep -qx 'av5.lab.state=production' "$TMP/case6.db" || bad "case6 state"
+grep -qx 'av5.lab.enabled=0' "$TMP/case6.db" || bad "case6 enabled"
+grep -qx 'network.lan.ipaddr=192.168.0.1' "$TMP/case6.db" || bad "case6 lan"
+grep -qx 'network.wan.auto=1' "$TMP/case6.db" || bad "case6 wan auto"
+grep -q 'network.labwan' "$TMP/case6.db" && bad "case6 labwan residue"
+grep -q 'ports=.*lan4' "$TMP/case6.db" || bad "case6 br lan4"
+MOCK_UCI_DB="$TMP/case6.db" sh files/usr/bin/av5-lab-apply --check | grep -q 'verdict=production' || bad "case6 check verdict"
+
+# case 7: explicit enabled=0 + residual labwan never revives
+cp "$TMP/case1.db" "$TMP/seed7"
+sed -i 's/av5.lab.enabled=1/av5.lab.enabled=0/; s/av5.lab.state=lab/av5.lab.state=production/' "$TMP/seed7"
+out7=$(run_case case7 "$TMP/seed7")
+[ "$out7" = "$(sort "$TMP/seed7")" ] || bad "case7 probe revived lab"
+
+[ "$fail" = 0 ] && note "all 7 cases OK" || note "FAILURES"
 exit $fail

@@ -5,38 +5,253 @@
 # retained-config flash; create therefore holds old backups aside
 # while sysupgrade -b collects the keep list, otherwise each new
 # backup would nest the previous ones and grow without bound.
-DIR=/overlay/av5-backups
-HOLD=/overlay/av5-backups.hold
-mkdir -p "$DIR"
+#
+# Hardening (2026-12-17 batch):
+# - create/restore-latest take an atomic mkdir lock (busybox flock is
+#   not guaranteed present); a lock whose pid is dead, or whose boot
+#   id differs (stale across reboot, pid may be reused), is stolen.
+#   Lock contention exits 2 so cron callers can tell "skipped" apart
+#   from a real failure. list stays lock-free (read-only).
+# - create writes to a .part temp file, verifies it (size > 0,
+#   gzip -t, tar lists at least one entry) and only then publishes
+#   it under a name that collides with nothing in DIR or HOLD, so
+#   an unreliable clock (same second, NTP step back, epoch) can
+#   never overwrite an existing backup. Any failure removes the
+#   temp file, moves held backups back untouched and exits nonzero.
+# - restore-latest verifies the target tar first, then takes a
+#   pre-restore backup of the current config (prune must not delete
+#   the restore target), and only then runs sysupgrade -r. If the
+#   pre-backup fails, the restore is aborted.
+#
+# AV5_BACKUP_DIR / AV5_BACKUP_HOLD / AV5_BACKUP_LOCK override the
+# paths for sandbox tests; defaults are unchanged production paths.
+if [ -n "${AV5_BACKUP_DIR:-}" ]; then
+	DIR=$AV5_BACKUP_DIR
+	HOLD=${AV5_BACKUP_HOLD:-$DIR.hold}
+else
+	DIR=/overlay/av5-backups
+	HOLD=${AV5_BACKUP_HOLD:-/overlay/av5-backups.hold}
+fi
+LOCK=${AV5_BACKUP_LOCK:-$DIR.lock}
+PROTECT=
+CREATED=
+OWN_LOCK=0
+
+mkdir -p "$DIR" || { echo "ERROR cannot create $DIR" >&2; exit 1; }
 chmod 700 "$DIR" 2>/dev/null
+
+boot_id() { cat /proc/sys/kernel/random/boot_id 2>/dev/null; }
+
+release_lock() {
+	[ "$OWN_LOCK" = 1 ] || return 0
+	OWN_LOCK=0
+	# only remove a lock that still carries our pid
+	if [ "$(cat "$LOCK/pid" 2>/dev/null)" = "$$" ]; then
+		rm -rf "$LOCK"
+	fi
+}
+
+acquire_lock() {
+	local attempt pid boot cur stale
+	attempt=0
+	while [ "$attempt" -lt 3 ]; do
+		attempt=$((attempt + 1))
+		if mkdir "$LOCK" 2>/dev/null; then
+			echo $$ > "$LOCK/pid"
+			boot_id > "$LOCK/boot_id" 2>/dev/null
+			OWN_LOCK=1
+			trap release_lock EXIT
+			trap 'release_lock; exit 1' INT TERM
+			return 0
+		fi
+		# lock exists: steal only if provably stale
+		pid=$(cat "$LOCK/pid" 2>/dev/null)
+		boot=$(cat "$LOCK/boot_id" 2>/dev/null)
+		cur=$(boot_id)
+		stale=0
+		case "$pid" in
+		''|*[!0-9]*) stale=1 ;;
+		*) [ -d "/proc/$pid" ] || stale=1 ;;
+		esac
+		if [ -n "$boot" ] && [ -n "$cur" ] && [ "$boot" != "$cur" ]; then
+			stale=1
+		fi
+		[ "$stale" = 1 ] || break
+		# rename-steal: only one stealer wins the mv, so a fresh
+		# lock created meanwhile is never deleted under its owner
+		stale="$LOCK.stale.$$"
+		if mv "$LOCK" "$stale" 2>/dev/null; then
+			rm -rf "$stale"
+		fi
+		# loop: retry mkdir (also covers holder releasing just now)
+	done
+	echo "ERROR another av5-backup is running (lock $LOCK${pid:+, pid $pid})" >&2
+	return 2
+}
+
+# verify_backup FILE: exists, size > 0, gzip stream intact, tar
+# readable with at least one entry. Read-only.
+verify_backup() {
+	local first
+	[ -s "$1" ] || return 1
+	gzip -t "$1" 2>/dev/null || return 1
+	first=$(tar -tzf "$1" 2>/dev/null | head -n 1)
+	[ -n "$first" ]
+}
+
+# move held backups back into DIR without overwriting anything:
+# on a name clash the held file returns under a -recovered<N> name.
+move_back_hold() {
+	local f base dest n
+	[ -d "$HOLD" ] || return 0
+	for f in "$HOLD"/config-*.tar.gz; do
+		[ -e "$f" ] || continue
+		base=${f##*/}
+		dest="$DIR/$base"
+		if [ -e "$dest" ]; then
+			n=1
+			while [ -e "$DIR/${base%.tar.gz}-recovered$n.tar.gz" ]; do
+				n=$((n + 1))
+			done
+			dest="$DIR/${base%.tar.gz}-recovered$n.tar.gz"
+		fi
+		mv "$f" "$dest" 2>/dev/null || return 1
+	done
+	rmdir "$HOLD" 2>/dev/null
+	return 0
+}
+
+# recover from an interrupted earlier create (lock must be held):
+# held backups go back, stale .part temp files are dropped.
+recover_interrupted() {
+	rm -f "$DIR"/.config-*.part 2>/dev/null
+	move_back_hold
+}
+
+prune_backups() {
+	# keep newest 4 by mtime; $PROTECT (restore target during a
+	# pre-restore backup) and $CREATED (just published; its mtime
+	# is the oldest of all after a clock step back) are never
+	# pruned, so the count may sit at 5 until the next create.
+	# Backup names we create contain no spaces, so word-splitting
+	# the ls output is safe.
+	local n=0 f
+	for f in $(ls -t "$DIR"/config-*.tar.gz 2>/dev/null); do
+		n=$((n + 1))
+		if [ "$n" -gt 4 ] && [ "$f" != "$PROTECT" ] && [ "$f" != "$CREATED" ]; then
+			rm -f "$f"
+		fi
+	done
+}
+
+# do_create: one verified backup; lock must already be held.
+# Sets CREATED on success. On failure existing backups are back in
+# place untouched and the return code is nonzero.
+do_create() {
+	local tmp ts final n f
+	CREATED=
+	recover_interrupted || {
+		echo "ERROR cannot recover held backups from $HOLD" >&2
+		return 1
+	}
+	mkdir -p "$HOLD" || {
+		echo "ERROR cannot create $HOLD" >&2
+		return 1
+	}
+	for f in "$DIR"/config-*.tar.gz; do
+		[ -e "$f" ] || continue
+		mv "$f" "$HOLD"/ || {
+			move_back_hold
+			echo "ERROR cannot hold aside $f" >&2
+			return 1
+		}
+	done
+	tmp="$DIR/.config-$$.part"
+	rm -f "$tmp"
+	if ! sysupgrade -b "$tmp"; then
+		rm -f "$tmp"
+		move_back_hold
+		echo "ERROR backup failed" >&2
+		return 1
+	fi
+	if ! verify_backup "$tmp"; then
+		rm -f "$tmp"
+		move_back_hold
+		echo "ERROR backup verification failed (empty or unreadable tar)" >&2
+		return 1
+	fi
+	chmod 600 "$tmp" 2>/dev/null
+	# publish under a name free in both DIR and HOLD: the clock
+	# may repeat or step backwards, and held files move back next
+	ts=$(date +%Y%m%d%H%M%S 2>/dev/null)
+	[ -n "$ts" ] || ts=nodate
+	final="$DIR/config-$ts.tar.gz"
+	n=1
+	while [ -e "$final" ] || [ -e "$HOLD/${final##*/}" ]; do
+		final="$DIR/config-$ts-$n.tar.gz"
+		n=$((n + 1))
+	done
+	if ! mv "$tmp" "$final"; then
+		rm -f "$tmp"
+		move_back_hold
+		echo "ERROR cannot publish backup as $final" >&2
+		return 1
+	fi
+	move_back_hold || {
+		echo "ERROR backup created ($final) but held backups stuck in $HOLD" >&2
+		return 1
+	}
+	CREATED=$final
+	prune_backups
+	echo "created $final"
+	return 0
+}
+
 case "$1" in
-list) ls -t "$DIR"/config-*.tar.gz 2>/dev/null; echo "(end of list)" ;;
+list)
+	ls -t "$DIR"/config-*.tar.gz 2>/dev/null
+	echo "(end of list)"
+	;;
 create)
-  # recover from an interrupted earlier create first
-  if [ -d "$HOLD" ]; then
-    mv "$HOLD"/config-*.tar.gz "$DIR"/ 2>/dev/null
-    rmdir "$HOLD" 2>/dev/null
-  fi
-  mkdir -p "$HOLD"
-  mv "$DIR"/config-*.tar.gz "$HOLD"/ 2>/dev/null
-  f="$DIR/config-$(date +%Y%m%d%H%M%S).tar.gz"
-  if ! sysupgrade -b "$f"; then
-    rm -f "$f"
-    mv "$HOLD"/config-*.tar.gz "$DIR"/ 2>/dev/null
-    rmdir "$HOLD" 2>/dev/null
-    echo "ERROR backup failed" >&2
-    exit 1
-  fi
-  chmod 600 "$f" 2>/dev/null
-  mv "$HOLD"/config-*.tar.gz "$DIR"/ 2>/dev/null
-  rmdir "$HOLD" 2>/dev/null
-  ls -t "$DIR"/config-*.tar.gz 2>/dev/null | tail -n +5 | xargs -r rm -f
-  echo "created $f" ;;
+	acquire_lock || exit $?
+	do_create
+	exit $?
+	;;
 restore-latest)
-  f=$(ls -t "$DIR"/config-*.tar.gz 2>/dev/null | head -1)
-  [ -n "$f" ] || { echo "no backup found"; exit 1; }
-  echo "restoring $f (config only; reboot to apply fully)"
-  sysupgrade -r "$f" || exit 1
-  echo "restore done; please reboot" ;;
-*) echo "usage: av5-backup list|create|restore-latest"; exit 1 ;;
+	acquire_lock || exit $?
+	recover_interrupted || {
+		echo "ERROR cannot recover held backups from $HOLD" >&2
+		exit 1
+	}
+	f=$(ls -t "$DIR"/config-*.tar.gz 2>/dev/null | head -n 1)
+	[ -n "$f" ] || { echo "no backup found" >&2; exit 1; }
+	if ! verify_backup "$f"; then
+		echo "ERROR latest backup $f is empty or unreadable, not restoring" >&2
+		exit 1
+	fi
+	# pre-backup current config first; target is prune-protected
+	# and captured before the pre-backup becomes the newest file
+	PROTECT=$f
+	echo "pre-restore backup of current config..."
+	if ! do_create; then
+		echo "ERROR pre-restore backup failed, restore aborted" >&2
+		exit 1
+	fi
+	echo "pre-restore backup: $CREATED"
+	PROTECT=
+	[ -e "$f" ] || {
+		echo "ERROR restore target $f vanished, not restoring" >&2
+		exit 1
+	}
+	echo "restoring $f (config only; reboot to apply fully)"
+	if ! sysupgrade -r "$f"; then
+		echo "ERROR restore failed; current config backup kept at $CREATED" >&2
+		exit 1
+	fi
+	echo "restore done; please reboot"
+	;;
+*)
+	echo "usage: av5-backup list|create|restore-latest" >&2
+	exit 1
+	;;
 esac
