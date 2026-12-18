@@ -1,5 +1,23 @@
 # Changelog
 
+## v20261218.1 (2026-12-18) - upstream whole-tree bump to 7ed52d7361
+- Upstream fxfall/ZWRT locked 85b130b -> 7ed52d736133 (58 first-parent
+  commits): WOE double-eval UAF fix 050376d (#255 candidate root
+  cause), wifi_d15_en default off + TUN gate 1c72222 (#247), 737
+  alignment 61cfdbb, kernel 7.3.9, ImmortalWrt merge, traffic
+  counting, fullcone GC, PON/IPTV, se-ddr retirement (+32MiB).
+- D15 adopts upstream default off; no local explicit override either
+  way until on-device A/B decides. Local 742 wifi flow gate retained
+  as defence in depth (trial-applies at offset 80, no fuzz, against
+  candidate patch stack). WOE stays off by default; enabling needs
+  five-device concentrated re-association pressure test first.
+- Gates: D15 semantics flipped (explicit override forbidden),
+  Prism/iStore pull-back scan, Mesh sed delete assertion,
+  sysupgrade.conf full keep list in CI, 38MiB image budget.
+  Design theme is pre-existing upstream common package, unchanged.
+- Service page D15/HW/WOE wording updated to post-fix state;
+  woe-status tests cover d15=0 and d15=unknown.
+
 ## v20261217.2 (2026-12-17) - FlowProxy removal, lab state machine, service-page batch
 - Lab state machine with explicit production/lab state, exit carrier
   hard gate, check verdicts; system-services page gains lab enter/exit

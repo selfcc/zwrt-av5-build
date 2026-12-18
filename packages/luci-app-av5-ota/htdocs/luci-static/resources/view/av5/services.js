@@ -138,19 +138,19 @@ return view.extend({
 				woeState.textContent = 'WiFi 硬件卸载 WOE：设置值 ' + (s === '1' ? '开' : '关') +
 					'，运行值 ' + (run === '1' ? '开' : run === '0' ? '关' : '未知') +
 					(s !== run && run !== 'unknown' ? '（待重启生效）' : '') +
-					'。默认关；切换需整机重启，D15 快转不受影响。';
+					'。默认关；切换需整机重启。';
 				hwCell.textContent = '配置值 ' + (hs === '1' ? '开' : '关') + '，运行值 ' +
 					(hr === '1' ? '开' : hr === '0' ? '关' : '未知') +
 					(hs !== hr && hr !== 'unknown' ? '（不一致：待防火墙应用，请在防火墙页保存应用）' : '') +
 					'。只读：改 HW 请去防火墙页，本页不提供开关。' +
-					(run === '0' && hr === '1' ? ' 警告：WOE 关 + HW 开，742 门控实证前有 WiFi 黑洞风险。' : '');
-				d15Cell.textContent = d15 === '1' ? '开（定版保持，本页不提供开关）' :
-					d15 === '0' ? '关（与定版不一致，请核查）' : '未知';
+					(run === '0' && hr === '1' ? ' WOE 关 + HW 开：742 门控五台实测无黑洞，有线半边待补验。' : '');
+				d15Cell.textContent = d15 === '1' ? '开（A/B 对比态，本页不提供开关）' :
+					d15 === '0' ? '关（上游默认，A/B 实测后定版，本页不提供开关）' : '未知（请核查）';
 				return { s: s, run: run };
 			}).catch(function () { woeState.textContent = 'WOE 状态读取失败'; return null; });
 		}
 		function woeSet(v) {
-			if (v === '1' && !confirm('打开 WiFi 硬件卸载（WOE）？上游崩溃问题尚未实测修复，打开后可能连不上 WiFi、整机重启。回退：关回此开关并重启；WiFi 已连不上时经有线或 Tailscale 进后台关闭。'))
+			if (v === '1' && !confirm('打开 WiFi 硬件卸载（WOE）？上游已推根因修复但本机尚未压测验收，打开后可能连不上 WiFi、整机重启。回退：关回此开关并重启；WiFi 已连不上时经有线或 Tailscale 进后台关闭。'))
 				return;
 			fs.exec('/usr/bin/av5-woe', ['set', v]).then(function () {
 				return woeRefresh();

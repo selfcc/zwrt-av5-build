@@ -12,8 +12,8 @@ permissions:
 
 env:
   UPSTREAM: https://github.com/fxfall/ZWRT.git
-  UPSTREAM_SHA: 85b130b6fa00439f354bc17342e675c23a763970
-  VERSION: v20261217.2
+  UPSTREAM_SHA: 7ed52d73613356e5d33b78e6d1561c721df80dd1
+  VERSION: v20261218.1
 
 jobs:
   build:
@@ -71,6 +71,7 @@ jobs:
         run: |
           sed -i '/zte-meshd/d; /luci-app-zte-mesh/d; s/luci-app-zte-fttr \\/luci-app-zte-fttr/' zwrt/target/linux/zte/image/boards/community/zte_g7615av5.mk
           grep -A12 DEVICE_PACKAGES zwrt/target/linux/zte/image/boards/community/zte_g7615av5.mk
+          ! grep -qE 'zte-meshd|luci-app-zte-mesh' zwrt/target/linux/zte/image/boards/community/zte_g7615av5.mk || { echo 'ERROR Mesh sed delete failed'; exit 1; }
 
       - name: Extra LuCI packages
         run: |
@@ -109,10 +110,13 @@ jobs:
                --exclude=99-av5-defaults; then
             echo "ERROR ET/ZT residue outside one-time migration"; exit 1
           fi
-          # WOE off invariant (upstream fxfall/ZWRT#224), wifi_d15_en untouched
+          # WOE off invariant; D15 upstream default off (1c72222),
+          # no local explicit override until A/B decides
           [ "$(cat zwrt/files/etc/modules.d/mt7915e 2>/dev/null)" = "mt7915e zte_woe_en=0" ] || { echo "ERROR WOE-off line mismatch"; exit 1; }
           test -f zwrt/files/lib/preinit/85_av5_woe_off || { echo "ERROR preinit WOE hook missing"; exit 1; }
-          grep -rq 'wifi_d15_en=0' zwrt/files && { echo "ERROR wifi_d15_en must be kept"; exit 1; } || true
+          grep -rqE 'wifi_d15_en=[01]' zwrt/files && { echo 'ERROR wifi_d15_en explicit override'; exit 1; } || true
+          for pkg in luci-app-prism; do grep -qE "^CONFIG_PACKAGE_$pkg=[ym]" zwrt/.config && { echo "ERROR $pkg pulled back"; exit 1; } || true; done
+          grep -qiE '^CONFIG_PACKAGE_[A-Za-z0-9_-]*istore[A-Za-z0-9_-]*=[ym]' zwrt/.config && { echo 'ERROR istore pulled back'; exit 1; } || true
           for pkg in zte-meshd luci-app-zte-mesh; do
             grep -qE "^CONFIG_PACKAGE_$pkg=[ym]" zwrt/.config && { echo "ERROR $pkg baked (Mesh not retained)"; exit 1; } || true
           done
@@ -169,7 +173,7 @@ jobs:
           grep -qE 'flow_offloading|zte_woe_en|wifi_d15_en' zwrt/files/usr/bin/av5-lab-apply && { echo "ERROR lab-apply touches experiment variables"; exit 1; }
           grep -qE '@(device|zone)\[[0-9]' zwrt/files/usr/bin/av5-lab-apply && { echo "ERROR lab-apply index assumption"; exit 1; }
           sh scripts/test-lab-apply.sh || { echo "ERROR lab-apply mock tests failed"; exit 1; }
-          for p in /etc/tailscale/ /etc/av5-defaults-applied /overlay/av5-backups/; do grep -qx "$p" zwrt/files/etc/sysupgrade.conf || { echo "ERROR baked sysupgrade.conf missing: $p"; exit 1; }; done
+          for p in /etc/tailscale/ /etc/av5-defaults-applied /overlay/av5-backups/ /overlay/av5-health-history.log /overlay/av5-system.log /overlay/nlbwmon/; do grep -qx "$p" zwrt/files/etc/sysupgrade.conf || { echo "ERROR baked sysupgrade.conf missing: $p"; exit 1; }; done
           grep -qF "echo '/etc/av5-defaults-applied' >> /etc/sysupgrade.conf" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR marker preserve line missing"; exit 1; }
           for p in /overlay/av5-backups/ /overlay/av5-health-history.log /overlay/av5-system.log; do grep -qF "$p" zwrt/files/etc/uci-defaults/99-av5-defaults || { echo "ERROR sysupgrade preserve missing: $p"; exit 1; }; done
           grep -qF 'av5-backups.hold' zwrt/files/usr/bin/av5-backup || { echo "ERROR av5-backup hold-aside missing"; exit 1; }
@@ -215,6 +219,7 @@ jobs:
           [ -s missing-packages.txt ] || echo none > missing-packages.txt
           cp -v seed.config missing-packages.txt extra-packages.txt out/ || true
           SYS=$(ls out/*sysupgrade*.bin | head -1)
+          SZ=$(stat -c%s "$SYS"); echo "sysupgrade bytes=$SZ"; [ "$SZ" -lt 39845888 ] || { echo 'ERROR sysupgrade over 38MiB budget'; exit 1; }
           SHA=$(sha256sum "$SYS" | cut -d' ' -f1)
           jq -n --arg v "$VERSION" --arg sha "$SHA" \
             --arg url "https://github.com/${{ github.repository }}/releases/download/$VERSION/$(basename $SYS)" \

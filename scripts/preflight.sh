@@ -17,12 +17,18 @@ done
 grep -rqiE 'easytier|zerotier' files packages seed.config \
   --exclude=99-av5-defaults && err "ET/ZT residue outside one-time migration"
 
-# WOE off invariant, wifi_d15_en untouched
+# WOE off invariant; D15 adopts upstream default (off since
+# 1c72222), no local explicit override either way until A/B decides
 [ "$(cat files/etc/modules.d/mt7915e 2>/dev/null)" = "mt7915e zte_woe_en=0" ] \
   || err "WOE-off line mismatch"
 test -f files/lib/preinit/85_av5_woe_off || err "preinit WOE hook missing"
-grep -rq 'wifi_d15_en=0' files && err "wifi_d15_en must be kept"
+grep -rqE 'wifi_d15_en=[01]' files && err "wifi_d15_en explicit override (adopt upstream default, A/B pending)"
 
+# Pull-back guard: Prism explicitly deselected (Design theme is
+# pre-existing upstream common package, not a pull-back; keep)
+grep -qx '# CONFIG_PACKAGE_luci-app-prism is not set' seed.config || err "prism not explicitly deselected"
+grep -qE '^CONFIG_PACKAGE_luci-app-prism=[ym]' seed.config && err "prism baked"
+grep -qiE '^CONFIG_PACKAGE_[A-Za-z0-9_-]*istore[A-Za-z0-9_-]*=[ym]' seed.config && err "istore baked"
 # Mesh not retained, spares present (seed selections)
 for pkg in zte-meshd luci-app-zte-mesh; do
   grep -qE "^CONFIG_PACKAGE_$pkg=[ym]" seed.config && err "$pkg baked (Mesh not retained)"
