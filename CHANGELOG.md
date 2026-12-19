@@ -1,5 +1,22 @@
 # Changelog
 
+## v20261219.1 (2026-12-19) - upstream whole-tree bump to f3f64be1659
+- Upstream fxfall/ZWRT locked 7ed52d736133 -> f3f64be1659b6 (51
+  first-parent commits): MT7916 WOE microcode SPR->KEY RAW hazard
+  NOP fixes 9ffac10c581 (RX TID, PR #321) + f3f64be1659 (TX
+  multicast sibling), roam offload preservation, NPU scale-up,
+  cci_aclk boost, companion pacing, wlan caldata preinit extract,
+  GPON L2 bridge offload, cpufreq default restored with boot-loop
+  guard. Locked at fxfall's suggested minimum for WOE retest, not
+  floating next head (10 further NPU commits excluded as variables).
+- WOE stays off by default; this build exists to retest WOE under
+  identical five-device conditions vs the v20261218.1 baseline
+  (504 Mbps median, WOE off). Local 742 wifi flow gate retained as
+  defence in depth (trial-applies at offset 105, no fuzz, against
+  candidate patch stack). D15 upstream default off, no local override.
+- Pull-back gates unchanged: FlowProxy/Prism/iStore/Mesh scans,
+  Mesh sed delete assertion, sysupgrade.conf keep list, 38MiB budget.
+
 ## v20261218.1 (2026-12-18) - upstream whole-tree bump to 7ed52d7361
 - Upstream fxfall/ZWRT locked 85b130b -> 7ed52d736133 (58 first-parent
   commits): WOE double-eval UAF fix 050376d (#255 candidate root

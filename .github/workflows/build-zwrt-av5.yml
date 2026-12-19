@@ -12,8 +12,8 @@ permissions:
 
 env:
   UPSTREAM: https://github.com/fxfall/ZWRT.git
-  UPSTREAM_SHA: 7ed52d73613356e5d33b78e6d1561c721df80dd1
-  VERSION: v20261218.1
+  UPSTREAM_SHA: f3f64be1659b6ea7fbb8771d9f4ba053ed55b116
+  VERSION: v20261219.1
 
 jobs:
   build:
