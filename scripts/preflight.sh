@@ -30,9 +30,14 @@ grep -qx '# CONFIG_PACKAGE_luci-app-prism is not set' seed.config || err "prism 
 grep -qE '^CONFIG_PACKAGE_luci-app-prism=[ym]' seed.config && err "prism baked"
 grep -qiE '^CONFIG_PACKAGE_[A-Za-z0-9_-]*istore[A-Za-z0-9_-]*=[ym]' seed.config && err "istore baked"
 # Mesh not retained, spares present (seed selections)
-for pkg in zte-meshd luci-app-zte-mesh; do
+for pkg in zte-meshd luci-app-zte-mesh zmesh-agent zmeshd zmeshd-ir zmesh-ctl luci-app-zmesh prplmesh prplmesh-helper; do
+  grep -qx "# CONFIG_PACKAGE_$pkg is not set" seed.config || err "$pkg not explicitly deselected in seed"
   grep -qE "^CONFIG_PACKAGE_$pkg=[ym]" seed.config && err "$pkg baked (Mesh not retained)"
 done
+grep -qE '^CONFIG_PACKAGE_(zmesh|zmeshd|prplmesh)[A-Za-z0-9_-]*=[ym]' seed.config && err "zmesh family baked (Mesh not retained)"
+grep -qF '/zmesh/d; /prplmesh/d' .github/workflows/build-zwrt-av5.yml || err "workflow zmesh sed delete missing"
+grep -qF "CONFIG_PACKAGE_(zmesh|zmeshd|prplmesh)" .github/workflows/build-zwrt-av5.yml || err "workflow zmesh family gate missing"
+grep -qF 'rootfs manifest' .github/workflows/build-zwrt-av5.yml || err "workflow manifest gate missing"
 for pkg in zte-fttrd luci-app-zte-fttr; do
   grep -qE "^CONFIG_PACKAGE_$pkg=y" seed.config || err "spare $pkg missing"
 done

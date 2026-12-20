@@ -1,5 +1,26 @@
 # Changelog
 
+## v20261221.1 (2026-12-21) - upstream whole-tree bump to ed28ecbba3
+- Upstream fxfall/ZWRT locked f3f64be1659 -> ed28ecbba3f1 (36
+  commits): WOE control-plane hardening e8e63f4f56, HW BA reorder
+  alignment 37e81ef7ff, zx279133_reorder telemetry ed28ecbba3
+  (fxfall #255 new retest floor next>=ed28), mt76 package update,
+  lan1 gigabit PHY fix, NPU FAST_STAT/QoS. Ancestor chain verified
+  to contain all prior layers (UAF, D15 default off, microcode NOPs).
+  Locked exact SHA, not floating next head.
+- Mesh renamed zmesh/prplmesh upstream; AV5 mk DEVICE_PACKAGES now
+  carries zmesh-agent. Pull-back gates extended: workflow sed drops
+  zmesh/prplmesh lines (FTTR spare line asserted intact), seed
+  explicit not-set for zmesh family, .config family pattern gate,
+  rootfs manifest product-level gate in collect step.
+- Local 742 wifi flow gate retained as defence in depth
+  (trial-applies at offset 113, no fuzz, against ed28 patch stack;
+  upstream now also has a 742-prefixed Motorcomm PHY patch, distinct
+  filename, no overlap). D15 upstream default still off
+  (static bool wifi_d15_en, no initializer), no local override.
+  WOE off by default; flash only after overnight clean, separate
+  approval, WOE closed before flash for clean baseline.
+
 ## v20261219.1 (2026-12-19) - upstream whole-tree bump to f3f64be1659
 - Upstream fxfall/ZWRT locked 7ed52d736133 -> f3f64be1659b6 (51
   first-parent commits): MT7916 WOE microcode SPR->KEY RAW hazard

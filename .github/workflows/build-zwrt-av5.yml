@@ -12,8 +12,8 @@ permissions:
 
 env:
   UPSTREAM: https://github.com/fxfall/ZWRT.git
-  UPSTREAM_SHA: f3f64be1659b6ea7fbb8771d9f4ba053ed55b116
-  VERSION: v20261219.1
+  UPSTREAM_SHA: ed28ecbba3f15a7a5c6781ffc8ee95030bbcf223
+  VERSION: v20261221.1
 
 jobs:
   build:
@@ -69,9 +69,10 @@ jobs:
 
       - name: Drop Mesh from DEVICE_PACKAGES (not retained, resident)
         run: |
-          sed -i '/zte-meshd/d; /luci-app-zte-mesh/d; s/luci-app-zte-fttr \\/luci-app-zte-fttr/' zwrt/target/linux/zte/image/boards/community/zte_g7615av5.mk
+          sed -i '/zte-meshd/d; /luci-app-zte-mesh/d; /zmesh/d; /prplmesh/d; s/luci-app-zte-fttr \\/luci-app-zte-fttr/' zwrt/target/linux/zte/image/boards/community/zte_g7615av5.mk
           grep -A12 DEVICE_PACKAGES zwrt/target/linux/zte/image/boards/community/zte_g7615av5.mk
-          ! grep -qE 'zte-meshd|luci-app-zte-mesh' zwrt/target/linux/zte/image/boards/community/zte_g7615av5.mk || { echo 'ERROR Mesh sed delete failed'; exit 1; }
+          ! grep -qE 'zte-meshd|luci-app-zte-mesh|zmesh|prplmesh' zwrt/target/linux/zte/image/boards/community/zte_g7615av5.mk || { echo 'ERROR Mesh sed delete failed'; exit 1; }
+          grep -q 'luci-app-zte-fttr$' zwrt/target/linux/zte/image/boards/community/zte_g7615av5.mk || { echo 'ERROR FTTR spare line damaged by Mesh sed'; exit 1; }
 
       - name: Extra LuCI packages
         run: |
@@ -117,9 +118,10 @@ jobs:
           grep -rqE 'wifi_d15_en=[01]' zwrt/files && { echo 'ERROR wifi_d15_en explicit override'; exit 1; } || true
           for pkg in luci-app-prism; do grep -qE "^CONFIG_PACKAGE_$pkg=[ym]" zwrt/.config && { echo "ERROR $pkg pulled back"; exit 1; } || true; done
           grep -qiE '^CONFIG_PACKAGE_[A-Za-z0-9_-]*istore[A-Za-z0-9_-]*=[ym]' zwrt/.config && { echo 'ERROR istore pulled back'; exit 1; } || true
-          for pkg in zte-meshd luci-app-zte-mesh; do
+          for pkg in zte-meshd luci-app-zte-mesh zmesh-agent zmeshd zmeshd-ir zmesh-ctl luci-app-zmesh prplmesh prplmesh-helper; do
             grep -qE "^CONFIG_PACKAGE_$pkg=[ym]" zwrt/.config && { echo "ERROR $pkg baked (Mesh not retained)"; exit 1; } || true
           done
+          grep -qE '^CONFIG_PACKAGE_(zmesh|zmeshd|prplmesh)[A-Za-z0-9_-]*=[ym]' zwrt/.config && { echo 'ERROR zmesh family baked (Mesh not retained)'; exit 1; } || true
           for pkg in zte-fttrd luci-app-zte-fttr; do
             grep -qE "^CONFIG_PACKAGE_$pkg=y" zwrt/.config || { echo "ERROR spare $pkg missing"; exit 1; }
           done
@@ -215,6 +217,8 @@ jobs:
         run: |
           mkdir -p out
           cp -v zwrt/bin/targets/zte/zx279133/*.bin zwrt/bin/targets/zte/zx279133/*.itb out/
+          cp -v zwrt/bin/targets/zte/zx279133/*.manifest out/ || { echo 'ERROR rootfs manifest missing'; exit 1; }
+          if grep -qiE '^(zmesh|zmeshd|prplmesh|luci-app-zmesh|zte-meshd|luci-app-zte-mesh|luci-app-flowproxy|luci-app-prism)([[:space:]-]|$)' out/*.manifest; then echo 'ERROR removed package in rootfs manifest'; exit 1; fi
           cp -v zwrt/.config out/build.config
           [ -s missing-packages.txt ] || echo none > missing-packages.txt
           cp -v seed.config missing-packages.txt extra-packages.txt out/ || true
